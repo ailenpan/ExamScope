@@ -1,0 +1,221 @@
+<template>
+  <scroll-view class="page" scroll-y="true">
+    <view class="top">
+      <text class="back" @click="back">‹</text>
+      <text class="title">我的收藏</text>
+    </view>
+
+    <view v-if="hasFavorites" class="summary">
+      <view class="summary-main">
+        <text class="summary-title">收藏院校</text>
+        <text class="summary-sub">已收藏 {{ schools.length }} 所，已选择 {{ selectedIds.length }} 所用于对比</text>
+      </view>
+      <button :class="canCompare() ? 'small-btn' : 'small-btn disabled'" @click="compare">去对比</button>
+    </view>
+
+    <view v-if="hasFavorites == false" class="empty-card">
+      <text class="empty-title">暂无收藏院校</text>
+      <text class="empty-sub">在院校详情页点击收藏后，会出现在这里。</text>
+      <button class="primary" @click="openSchools">去查院校</button>
+    </view>
+
+    <view v-for="item in schools" :key="favoriteId(item)" :class="isSelected(item) ? 'school-card selected' : 'school-card'">
+      <view :class="isSelected(item) ? 'select-dot active' : 'select-dot'" @click="toggleSelect(item)">
+        <text>{{ isSelected(item) ? '✓' : '' }}</text>
+      </view>
+      <image class="logo" :src="logoUrl(item)" mode="aspectFit"></image>
+      <view class="school-main" @click="openDetail(item)">
+        <text class="school-name">{{ schoolNameText(item) }}</text>
+        <view class="tags">
+          <text class="tag">{{ regionText(item) }}</text>
+          <text class="tag">{{ schoolTypeText(item) }}</text>
+        </view>
+        <view class="stats">
+          <text>招生专业 {{ numberText(item.majorCount) }}</text>
+          <text>招生人数 {{ numberText(item.enrollCount) }}</text>
+        </view>
+        <text class="time">收藏时间 {{ favoriteTime(item) }}</text>
+      </view>
+      <text class="remove" @click="removeFavorite(item)">取消</text>
+    </view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+import { go } from '../../utils/api.uts'
+import { getFavoriteSchools, removeFavoriteSchool } from '../../utils/favorites.uts'
+
+const schools = ref([] as any[])
+const hasFavorites = ref(false)
+const selectedIds = ref([] as string[])
+
+onLoad(() => {
+  loadFavorites()
+})
+
+onShow(() => {
+  loadFavorites()
+})
+
+function loadFavorites() {
+  const rows = getFavoriteSchools()
+  schools.value = rows
+  hasFavorites.value = rows.length > 0
+  syncSelectedIds(rows)
+}
+
+function favoriteId(item: any): string {
+  if (item == null) return ''
+  if (item.schoolId != null) return String(item.schoolId)
+  if (item.id != null) return String(item.id)
+  return ''
+}
+
+function logoUrl(item: any): string {
+  if (item != null && item.logoUrl != null && String(item.logoUrl) != '') return String(item.logoUrl)
+  return '/static/logo.png'
+}
+
+function schoolNameText(item: any): string {
+  if (item == null || item.schoolName == null || String(item.schoolName) == '') return '--'
+  return String(item.schoolName)
+}
+
+function regionText(item: any): string {
+  if (item == null || item.region == null || String(item.region) == '') return '--'
+  return String(item.region)
+}
+
+function schoolTypeText(item: any): string {
+  if (item == null || item.schoolType == null || String(item.schoolType) == '') return '--'
+  return String(item.schoolType)
+}
+
+function numberText(value: any): string {
+  if (value == null || String(value) == '') return '--'
+  return String(value)
+}
+
+function favoriteTime(item: any): string {
+  if (item == null || item.createdAt == null || String(item.createdAt) == '') return '--'
+  return String(item.createdAt)
+}
+
+function syncSelectedIds(rows: any[]) {
+  const next = [] as string[]
+  for (let i = 0; i < selectedIds.value.length; i++) {
+    const id = selectedIds.value[i]
+    if (hasFavoriteId(rows, id)) next.push(id)
+  }
+  selectedIds.value = next
+}
+
+function hasFavoriteId(rows: any[], id: string): boolean {
+  if (id == '') return false
+  for (let i = 0; i < rows.length; i++) {
+    if (favoriteId(rows[i]) == id) return true
+  }
+  return false
+}
+
+function hasSelectedId(id: string): boolean {
+  for (let i = 0; i < selectedIds.value.length; i++) {
+    if (selectedIds.value[i] == id) return true
+  }
+  return false
+}
+
+function isSelected(item: any): boolean {
+  return hasSelectedId(favoriteId(item))
+}
+
+function toggleSelect(item: any) {
+  const id = favoriteId(item)
+  if (id == '') return
+  if (hasSelectedId(id)) {
+    removeSelectedId(id)
+    return
+  }
+  if (selectedIds.value.length >= 3) {
+    uni.showToast({ title: '最多选择 3 所院校对比', icon: 'none' })
+    return
+  }
+  const next = [] as string[]
+  for (let i = 0; i < selectedIds.value.length; i++) next.push(selectedIds.value[i])
+  next.push(id)
+  selectedIds.value = next
+}
+
+function removeSelectedId(id: string) {
+  const next = [] as string[]
+  for (let i = 0; i < selectedIds.value.length; i++) {
+    if (selectedIds.value[i] != id) next.push(selectedIds.value[i])
+  }
+  selectedIds.value = next
+}
+
+function canCompare(): boolean {
+  return selectedIds.value.length >= 2
+}
+
+function openDetail(item: any) {
+  const id = favoriteId(item)
+  if (id == '') return
+  go('/pages/school/detail?id=' + id)
+}
+
+function removeFavorite(item: any) {
+  const id = favoriteId(item)
+  if (id == '') return
+  removeFavoriteSchool(id)
+  removeSelectedId(id)
+  loadFavorites()
+  uni.showToast({ title: '已取消收藏', icon: 'none' })
+}
+
+function compare() {
+  if (!canCompare()) {
+    uni.showToast({ title: '至少选择 2 所院校', icon: 'none' })
+    return
+  }
+  go('/pages/compare/index?ids=' + selectedIds.value.join(','))
+}
+
+function openSchools() {
+  go('/pages/schools/list')
+}
+
+function back() {
+  uni.navigateBack()
+}
+</script>
+
+<style>
+.page{background:#f5f6f8;min-height:100%;padding:44px 14px 24px;box-sizing:border-box;}
+.top{display:flex;flex-direction:row;align-items:center;margin-bottom:14px;}
+.back{display:block;font-size:40px;line-height:42px;color:#555;width:38px;text-align:left;}
+.title{font-size:22px;font-weight:900;color:#172033;}
+.summary{display:flex;flex-direction:row;justify-content:space-between;align-items:center;background:linear-gradient(135deg,#fff7ef,#e8faf4);border-radius:14px;padding:16px;margin-bottom:12px;}
+.summary-main{flex:1;padding-right:10px;}
+.summary-title{display:block;font-size:20px;font-weight:900;color:#172033;}
+.summary-sub{display:block;font-size:13px;color:#6b7280;margin-top:6px;line-height:20px;}
+.small-btn{height:36px;line-height:36px;border-radius:9px;background:#ff6a1a;color:#fff;font-size:13px;font-weight:800;margin:0;padding:0 14px;}
+.small-btn.disabled{background:#d1d5db;color:#fff;}
+.school-card{display:flex;flex-direction:row;align-items:center;background:#fff;border-radius:14px;padding:14px;margin-bottom:10px;}
+.school-card.selected{border:1px solid #ffb98f;background:#fffaf6;box-sizing:border-box;}
+.select-dot{width:24px;height:24px;border-radius:12px;border:1px solid #d7dce3;background:#fff;margin-right:10px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;flex-shrink:0;}
+.select-dot.active{background:#ff6a1a;border-color:#ff6a1a;}
+.select-dot text{color:#fff;font-size:15px;font-weight:900;line-height:22px;}
+.logo{width:54px;height:54px;border-radius:27px;background:#f3f4f6;margin-right:12px;flex-shrink:0;}
+.school-main{flex:1;}
+.school-name{display:block;font-size:18px;font-weight:900;color:#172033;line-height:24px;}
+.tags{display:flex;flex-direction:row;flex-wrap:wrap;margin-top:8px;}
+.tag{font-size:12px;color:#0f766e;background:#e8faf4;border-radius:6px;padding:4px 7px;margin-right:6px;margin-bottom:5px;}
+.stats{display:flex;flex-direction:row;justify-content:space-between;background:#f8fafc;border-radius:8px;padding:8px 10px;color:#4b5563;font-size:12px;margin-top:4px;}
+.time{display:block;color:#9aa1aa;font-size:12px;margin-top:8px;}
+.remove{display:block;color:#ff6a1a;font-size:13px;font-weight:800;padding:12px 0 12px 12px;}
+.empty-card{background:#fff;border-radius:14px;padding:28px 18px;box-sizing:border-box;text-align:center;}
+.empty-title{display:block;font-size:18px;font-weight:900;color:#172033;}
+.empty-sub{display:block;font-size:14px;color:#8a929e;line-height:24px;margin-top:10px;}
+.primary{height:44px;border-radius:10px;margin-top:16px;font-weight:800;background:#ff6a1a;color:#fff;}
+</style>

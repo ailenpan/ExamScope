@@ -1,0 +1,937 @@
+<template>
+  <scroll-view class="page" scroll-y="true">
+    <view class="school-header">
+      <view class="cover">
+        <image v-if="cover != ''" class="cover-img" :src="cover" mode="aspectFill"></image>
+        <text class="back" @click="back">‹</text>
+      </view>
+      <view class="logo-wrap">
+        <image class="logo" :src="logo" mode="aspectFit"></image>
+      </view>
+      <view class="profile">
+        <text class="name">{{ profile.schoolName }}</text>
+        <text class="sub">⌖ {{ profile.region }} · {{ profile.schoolType }}</text>
+        <view class="rank-row"><text v-for="r in profile.rankings" :key="r.rankingName" class="rank">{{ r.rankingName }}:{{ r.rankingValue }}</text></view>
+        <view class="tabs"><text v-for="tab in tabs" :key="tab" :class="active == tab ? 'tab active' : 'tab'" @click="active = tab">{{ tab }}</text></view>
+      </view>
+    </view>
+    <view v-if="active == '概况'" class="panel">
+      <text class="intro"><text class="orange">简介</text> {{ intro }}</text>
+      <view class="address"><text class="muted">院校地址</text><text v-for="a in profile.campusAddresses" :key="a.campusName">{{ a.campusName }}位于{{ a.address }}</text></view>
+      <view class="btns"><button>联系电话</button><button>院校官网</button></view>
+    </view>
+    <view v-if="active == '专业'" class="panel">
+      <view class="major-filter-bar">
+        <text :class="studyOpen ? 'filter-trigger active' : 'filter-trigger'" @click="toggleStudyFilter">学习方式 <text class="filter-arrow">{{ studyOpen ? '▲' : '▼' }}</text></text>
+        <text :class="majorOpen ? 'filter-trigger active' : 'filter-trigger'" @click="toggleMajorFilter">专业 <text class="filter-arrow">{{ majorOpen ? '▲' : '▼' }}</text></text>
+        <view class="major-search-wrap"><text class="search-icon">⌕</text><input class="major-search" v-model="keyword" placeholder="搜索专业" @input="applyMajorFilter" /></view>
+      </view>
+      <view v-if="studyOpen" class="filter-sheet">
+        <text v-for="s in studyTabs" :key="s" :class="study == s ? 'filter-chip active' : 'filter-chip'" @click="setStudy(s)">{{ s }}</text>
+      </view>
+      <view v-if="majorOpen" class="filter-sheet major-sheet" @touchmove.stop>
+        <scroll-view scroll-x="true" class="major-path">
+          <view class="path-row">
+            <view v-for="item in majorPathItems()" :key="item.stage" :class="item.active ? 'path-item active' : 'path-item'" @click="setMajorStage(item.stage)">
+              <text class="path-text">{{ item.label }}</text>
+              <view v-if="item.active" class="path-underline"></view>
+            </view>
+          </view>
+        </scroll-view>
+        <scroll-view scroll-y="true" class="major-option-list" @touchmove.stop>
+          <view v-for="item in majorOptions()" :key="item.value" :class="item.active ? 'major-option active' : 'major-option'" @click="chooseMajorOption(item.value)">
+            <text :class="item.active ? 'major-option-text active' : 'major-option-text'">{{ item.label }}</text>
+            <text v-if="item.active" class="major-check">✓</text>
+          </view>
+        </scroll-view>
+      </view>
+      <view v-for="m in visibleMajors" :key="m.id" class="major-card" @click="openMajor(m)">
+        <text class="major-title">{{ m.majorCode }}-{{ m.majorName }}</text>
+        <text class="major-college">{{ m.collegeName == null ? '招生学院' : m.collegeName }}</text>
+        <view class="major-stat">
+          <view><text class="major-stat-label">考试方式</text><text class="major-stat-value">统考</text></view>
+          <view><text class="major-stat-label">学习方式</text><text class="major-stat-value">{{ m.studyType }}</text></view>
+          <view><text class="major-stat-label">招生人数</text><text class="major-stat-value">{{ m.enrollmentNum || 0 }}</text></view>
+        </view>
+      </view>
+    </view>
+    <view v-if="active == '分数'" class="score-panel">
+      <view class="score-filter-bar">
+        <picker class="score-picker" mode="selector" :range="scoreYears()" :value="scoreYearIndex()" @change="onScoreYearChange">
+          <text class="score-filter-trigger year">{{ selectedScoreYearText() }} ▾</text>
+        </picker>
+        <picker class="score-picker" mode="selector" :range="scoreDegreeTabs" :value="scoreDegreeIndex()" @change="onScoreDegreeChange">
+          <text :class="scoreDegree == '全部' ? 'score-filter-trigger' : 'score-filter-trigger active'">{{ scoreDegreeText() }} ▾</text>
+        </picker>
+        <view class="score-search-wrap"><text class="search-icon">⌕</text><input class="score-search" v-model="scoreKeyword" placeholder="搜索专业" /></view>
+      </view>
+      <text class="score-note">注：分数来自专业基础中维护的分数线，未维护显示 -</text>
+      <scroll-view scroll-x="true" class="score-table-scroll">
+        <view class="score-table">
+          <view class="score-tr score-head">
+            <view class="score-cell major-name-cell"><text>专业名称/代码</text></view>
+            <view class="score-cell college-cell"><text>招生院系</text></view>
+            <view class="score-cell score-cell-small"><text>总分</text></view>
+            <view class="score-cell score-cell-small"><text>政治</text></view>
+            <view class="score-cell score-cell-small"><text>外语</text></view>
+            <view class="score-cell score-cell-small"><text>专业课一</text></view>
+            <view class="score-cell score-cell-small"><text>专业课二</text></view>
+          </view>
+          <view v-for="row in scoreRows()" :key="row.key" class="score-tr">
+            <view class="score-cell major-name-cell">
+              <text class="score-major-name">{{ row.majorName }}</text>
+              <text class="score-major-code">{{ row.majorCode }}</text>
+              <text v-if="row.researchDir != ''" class="score-direction">{{ row.researchDir }}</text>
+            </view>
+            <view class="score-cell college-cell"><text>{{ row.collegeName }}</text></view>
+            <view class="score-cell score-cell-small"><text>{{ scoreValue(row.totalScore) }}</text></view>
+            <view class="score-cell score-cell-small"><text>{{ scoreValue(row.politicsScore) }}</text></view>
+            <view class="score-cell score-cell-small"><text>{{ scoreValue(row.foreignLangScore) }}</text></view>
+            <view class="score-cell score-cell-small"><text>{{ scoreValue(row.majorSubject1Score) }}</text></view>
+            <view class="score-cell score-cell-small"><text>{{ scoreValue(row.majorSubject2Score) }}</text></view>
+          </view>
+        </view>
+      </scroll-view>
+      <text v-if="scoreRows().length == 0" class="score-empty">暂无分数线数据</text>
+    </view>
+    <view v-if="active == '公告'" class="notice-panel">
+      <view v-for="item in schoolNotices" :key="item.id" class="notice-card" @click="openNotice(item)">
+        <view class="notice-main">
+          <text class="notice-title">{{ item.title }}</text>
+          <text class="notice-time">{{ formatDate(item.publishTime) }}</text>
+        </view>
+        <text class="notice-arrow">›</text>
+      </view>
+      <text v-if="schoolNotices.length == 0" class="notice-empty">暂无公告</text>
+    </view>
+    <view v-if="active != '概况' && active != '专业' && active != '分数' && active != '公告'" class="panel empty">该栏目内容由后台维护，接口补齐后自动展示。</view>
+    <view v-if="active == '概况'" class="facts"><text class="facts-title">基本信息</text><view class="fact-grid"><view v-for="f in factItems()" :key="f.factLabel" class="fact"><text class="fact-value">{{ f.factValue }}{{ f.unit }}</text><text class="fact-label">{{ f.factLabel }}</text></view></view></view>
+    <view v-if="active == '概况'" class="subjects-card">
+      <text class="section-title">开设学科({{ subjectTotal }})</text>
+      <view class="table-head"><text class="subject-name">学科</text><text class="subject-eval">评估</text><text class="subject-doc">博士点</text></view>
+      <view v-for="item in subjectRows" :key="item.name" class="subject-row">
+        <text class="subject-name">{{ item.name }} ›</text><text class="subject-eval">{{ item.evaluation }}</text><text class="subject-doc">{{ item.doctoral }}</text>
+      </view>
+      <text v-if="subjectRows.length == 0" class="subject-empty">暂无开设学科数据</text>
+      <text v-if="subjectTotal > 0" class="view-all" @click="openSubjects">查看全部 ›</text>
+    </view>
+    <view class="bottom"><text :class="favorite ? 'collect active' : 'collect'" @click="toggleFavorite">{{ favorite ? '★ 收藏' : '☆ 收藏' }}</text><text class="ai-entry" @click="openAi">AI择校</text></view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+import { assetUrl, getProfile, getSchoolMajors, getSchoolNotices, getSchoolSubjects, go } from '../../utils/api.uts'
+import { addFavoriteSchool, isFavoriteSchool, removeFavoriteSchool } from '../../utils/favorites.uts'
+
+const tabs = ['概况','专业','分数','调剂','公告']
+const studyTabs = ['全部','全日制','非全日制']
+const degreeTabs = ['全部','学术型硕士','专业型硕士']
+const scoreDegreeTabs = ['全部','学术型硕士','专业型硕士']
+const professionalPrefixes = ['0151','0251','0252','0253','0254','0255','0256','0351','0352','0353','0354','0451','0452','0453','0454','0551','0552','0553','0651','0851','0853','0854','0855','0856','0857','0858','0859','0860','0861','0951','0952','0953','0954','1051','1052','1053','1054','1055','1056','1057','1151','1251','1252','1253','1254','1255','1256','1352','1353','1354','1355','1356','1357','1451','1452']
+const subjectRows = ref([] as any[])
+const subjectTotal = ref(0)
+const schoolNotices = ref([] as any[])
+
+const active = ref('概况')
+const profile = ref(emptyProfile() as any)
+const logo = ref('/static/logo.png')
+const cover = ref('')
+const intro = ref('')
+const majors = ref([] as any[])
+const visibleMajors = ref([] as any[])
+const keyword = ref('')
+const scoreKeyword = ref('')
+const study = ref('全部')
+const degree = ref('全部')
+const scoreDegree = ref('全部')
+const scoreYear = ref('')
+const studyOpen = ref(false)
+const majorOpen = ref(false)
+const majorStage = ref('degree')
+const code2 = ref('')
+const code4 = ref('')
+const code6 = ref('')
+const twoCodes = ref([''] as string[])
+const fourCodes = ref([''] as string[])
+const sixCodes = ref([''] as string[])
+const favorite = ref(false)
+let schoolId = '1'
+
+onLoad((query:any)=>{ if(query != null && query.id != null) schoolId = query.id; favorite.value = isFavoriteSchool(schoolId); load() })
+
+onShow(() => {
+  favorite.value = isFavoriteSchool(schoolId)
+})
+
+function load(){
+  getProfile(schoolId,(data:any)=>{
+    profile.value = data
+    if(data.profile != null){
+      intro.value = data.profile.intro
+      if(data.profile.logoUrl != null && data.profile.logoUrl != '') logo.value = assetUrl(data.profile.logoUrl)
+      if(data.profile.coverUrl != null && data.profile.coverUrl != '') cover.value = assetUrl(data.profile.coverUrl)
+    }
+  })
+  getSchoolMajors(schoolId,(data:any)=>{
+    majors.value = data
+    buildCodes()
+    if(scoreYear.value == '') scoreYear.value = defaultScoreYear()
+    applyMajorFilter()
+  })
+  getSchoolSubjects(schoolId,(data:any)=>{
+    const rows = normalizeSubjectRows(data)
+    subjectTotal.value = rows.length
+    const preview = [] as any[]
+    for(let i=0;i<rows.length && i<5;i++) preview.push(rows[i])
+    subjectRows.value = preview
+  })
+  getSchoolNotices(schoolId,(data:any)=>{
+    schoolNotices.value = data
+  })
+}
+
+function normalizeSubjectRows(data:any): any[] {
+  const result = [] as any[]
+  if(data == null) return result
+  appendSubjectRows(result, data.academicRows)
+  appendSubjectRows(result, data.professionalRows)
+  return result
+}
+
+function appendSubjectRows(result:any[], rows:any) {
+  if(rows == null) return
+  const list = rows as any[]
+  for(let i=0;i<list.length;i++){
+    const item = list[i] as any
+    result.push({
+      name: textOrDash(item.subjectName),
+      evaluation: textOrDash(item.evaluation),
+      doctoral: textOrDash(item.doctoralFlag)
+    })
+  }
+}
+
+function textOrDash(value:any): string {
+  if(value == null || value == '') return '--'
+  return String(value)
+}
+
+function formatDate(value:any): string {
+  if(value == null || value == '') return '未设置发布时间'
+  const text = String(value)
+  if(text.length >= 10) return text.substring(0, 10)
+  return text
+}
+
+function scoreYears(): string[] {
+  const seen:any = {}
+  const result = [] as string[]
+  for(let i=0;i<majors.value.length;i++){
+    const m:any = majors.value[i]
+    if(m.year != null && m.year != '') appendScoreYear(result, seen, String(m.year))
+    const dirs = m.directions == null ? ([] as any[]) : (m.directions as any[])
+    if(dirs.length == 0){
+      appendScoreYear(result, seen, scoreRowYear(m, null))
+    } else {
+      for(let j=0;j<dirs.length;j++){
+        const d:any = dirs[j]
+        if(d.year != null && d.year != '') appendScoreYear(result, seen, String(d.year))
+        appendScoreYear(result, seen, scoreRowYear(m, dirs[j]))
+        const lines = scoreLineList(d)
+        for(let k=0;k<lines.length;k++){
+          const line:any = lines[k]
+          if(line.year != null && line.year != '') appendScoreYear(result, seen, String(line.year))
+        }
+      }
+    }
+  }
+  result.sort((a,b)=>Number(b)-Number(a))
+  return result
+}
+
+function appendScoreYear(result:string[], seen:any, year:string) {
+  if(year != '' && seen[year] == null){
+    seen[year] = true
+    result.push(year)
+  }
+}
+
+function defaultScoreYear(): string {
+  const years = scoreYears()
+  if(years.length > 0) return years[0]
+  return ''
+}
+
+function scoreYearValue(): string {
+  if(scoreYear.value == '') return defaultScoreYear()
+  return scoreYear.value
+}
+
+function selectedScoreYearText(): string {
+  const value = scoreYearValue()
+  return value == '' ? '年份' : value
+}
+
+function scoreYearIndex(): number {
+  const years = scoreYears()
+  const current = scoreYearValue()
+  for(let i=0;i<years.length;i++){
+    if(years[i] == current) return i
+  }
+  return 0
+}
+
+function onScoreYearChange(e:any) {
+  const years = scoreYears()
+  const index = Number(e.detail.value)
+  if(index >= 0 && index < years.length) scoreYear.value = years[index]
+}
+
+function scoreDegreeText(): string {
+  return scoreDegree.value == '全部' ? '学位类别' : scoreDegree.value
+}
+
+function scoreDegreeIndex(): number {
+  for(let i=0;i<scoreDegreeTabs.length;i++){
+    if(scoreDegreeTabs[i] == scoreDegree.value) return i
+  }
+  return 0
+}
+
+function onScoreDegreeChange(e:any) {
+  const index = Number(e.detail.value)
+  if(index >= 0 && index < scoreDegreeTabs.length) scoreDegree.value = scoreDegreeTabs[index]
+}
+
+function scoreRows(): any[] {
+  const result = [] as any[]
+  const selectedYear = scoreYearValue()
+  const kw = scoreKeyword.value == null ? '' : String(scoreKeyword.value)
+  for(let i=0;i<majors.value.length;i++){
+    const m:any = majors.value[i]
+    const dirs = m.directions == null ? ([] as any[]) : (m.directions as any[])
+    if(dirs.length == 0){
+      appendScoreRow(result, m, null, selectedYear, kw)
+    } else {
+      for(let j=0;j<dirs.length;j++) appendScoreRow(result, m, dirs[j], selectedYear, kw)
+    }
+  }
+  return result
+}
+
+function appendScoreRow(result:any[], m:any, d:any, selectedYear:string, kw:string) {
+  if(selectedYear != '' && !scoreRowMatchesYear(m, d, selectedYear)) return
+  const code = m.majorCode == null ? '' : String(m.majorCode)
+  if(scoreDegree.value != '全部' && degreeName(code) != scoreDegree.value) return
+  const name = m.majorName == null ? '' : String(m.majorName)
+  const college = m.collegeName == null || m.collegeName == '' ? '招生学院' : String(m.collegeName)
+  const dirName = scoreDirectionName(d)
+  const okKw = kw == '' || code.indexOf(kw) >= 0 || name.indexOf(kw) >= 0 || college.indexOf(kw) >= 0 || dirName.indexOf(kw) >= 0
+  if(!okKw) return
+  const line:any = scoreLineForYear(d, selectedYear)
+  result.push({
+    key: String(m.id) + '-' + (d == null ? '0' : String(d.id)),
+    majorName: name,
+    majorCode: code,
+    collegeName: college,
+    researchDir: dirName,
+    totalScore: line.totalScore,
+    politicsScore: line.politicsScore,
+    foreignLangScore: line.foreignLangScore,
+    majorSubject1Score: line.majorSubject1Score,
+    majorSubject2Score: line.majorSubject2Score
+  })
+}
+
+function scoreLineList(d:any): any[] {
+  if(d == null) return [] as any[]
+  if(d.scoreLines != null) return d.scoreLines as any[]
+  if(d.scoreLine != null && d.scoreLine.id != null){
+    const single = [] as any[]
+    single.push(d.scoreLine)
+    return single
+  }
+  return [] as any[]
+}
+
+function scoreLineForYear(d:any, selectedYear:string): any {
+  const lines = scoreLineList(d)
+  if(lines.length == 0) return {}
+  if(selectedYear == '') return lines[0]
+  for(let i=0;i<lines.length;i++){
+    const line:any = lines[i]
+    if(line.year != null && String(line.year) == selectedYear) return line
+  }
+  return {}
+}
+
+function scoreRowMatchesYear(m:any, d:any, selectedYear:string): boolean {
+  if(scoreRowYear(m, d) == selectedYear) return true
+  if(d != null && d.year != null && String(d.year) == selectedYear) return true
+  if(m != null && m.year != null && String(m.year) == selectedYear) return true
+  const lines = scoreLineList(d)
+  for(let i=0;i<lines.length;i++){
+    const line:any = lines[i]
+    if(line.year != null && String(line.year) == selectedYear) return true
+  }
+  return false
+}
+
+function scoreRowYear(m:any, d:any): string {
+  if(d != null && d.scoreLine != null && d.scoreLine.year != null) return String(d.scoreLine.year)
+  if(d != null && d.year != null && d.year != '') return String(d.year)
+  if(m != null && m.year != null && m.year != '') return String(m.year)
+  return ''
+}
+
+function scoreDirectionName(d:any): string {
+  if(d == null || d.researchDir == null || d.researchDir == '' || d.researchDir == '不区分研究方向') return ''
+  return String(d.researchDir)
+}
+
+function scoreValue(value:any): string {
+  if(value == null || value == '' || Number(value) == 0) return '-'
+  return String(value)
+}
+
+function emptyProfile(): any {
+  return { schoolName: '', region: '', schoolType: '', rankings: [] as any[], facts: [] as any[], campusAddresses: [] as any[], profile: { intro: '', logoUrl: '/static/logo.png' } }
+}
+
+function buildCodes(){
+  const set:any = {}
+  twoCodes.value = ['']
+  majors.value.forEach((m:any)=>{ const c = m.majorCode; if(c != null && c.length >= 2 && matchesDegree(c) && set[c.substring(0,2)] == null){ set[c.substring(0,2)] = true; twoCodes.value.push(c.substring(0,2)) } })
+}
+
+function refreshChildren(){
+  fourCodes.value = ['']
+  sixCodes.value = ['']
+  const f:any = {}
+  const s:any = {}
+  if (code2.value == '') return
+  majors.value.forEach((m:any)=>{ const c=m.majorCode; if(c!=null && matchesDegree(c) && c.indexOf(code2.value)==0 && c.length>=4 && f[c.substring(0,4)]==null){ f[c.substring(0,4)]=true; fourCodes.value.push(c.substring(0,4)) } })
+  if (code4.value == '') return
+  majors.value.forEach((m:any)=>{ const c=m.majorCode; if(c!=null && matchesDegree(c) && c.indexOf(code4.value)==0 && c.length>=6 && s[c.substring(0,6)]==null){ s[c.substring(0,6)]=true; sixCodes.value.push(c.substring(0,6)) } })
+}
+
+function toggleStudyFilter(){ studyOpen.value = !studyOpen.value; majorOpen.value = false }
+function toggleMajorFilter(){ majorOpen.value = !majorOpen.value; studyOpen.value = false; if (majorOpen.value) syncMajorStage() }
+function setStudy(v:string){ study.value=v; studyOpen.value=false; applyMajorFilter() }
+function setDegree(v:string){
+  degree.value=v
+  code2.value=''
+  code4.value=''
+  code6.value=''
+  buildCodes()
+  refreshChildren()
+  majorStage.value = v == '全部' ? 'degree' : 'code2'
+  applyMajorFilter()
+}
+function setCode2(v:string){
+  code2.value=v
+  code4.value=''
+  code6.value=''
+  refreshChildren()
+  majorStage.value = v == '' ? 'code2' : 'code4'
+  applyMajorFilter()
+}
+function setCode4(v:string){
+  code4.value=v
+  code6.value=''
+  refreshChildren()
+  majorStage.value = v == '' ? 'code4' : 'code6'
+  applyMajorFilter()
+}
+function setCode6(v:string){ code6.value=v; majorStage.value='code6'; applyMajorFilter() }
+
+function syncMajorStage(){
+  if (degree.value == '全部') {
+    majorStage.value = 'degree'
+  } else if (code2.value == '') {
+    majorStage.value = 'code2'
+  } else if (code4.value == '') {
+    majorStage.value = 'code4'
+  } else {
+    majorStage.value = 'code6'
+  }
+}
+
+function setMajorStage(stage:string){
+  if (stage == 'degree') {
+    majorStage.value = 'degree'
+  } else if (stage == 'code2' && degree.value != '全部') {
+    majorStage.value = 'code2'
+  } else if (stage == 'code4' && code2.value != '') {
+    majorStage.value = 'code4'
+  } else if (stage == 'code6' && code4.value != '') {
+    majorStage.value = 'code6'
+  }
+}
+
+function chooseMajorOption(v:string){
+  if (majorStage.value == 'degree') {
+    setDegree(v)
+  } else if (majorStage.value == 'code2') {
+    setCode2(v)
+  } else if (majorStage.value == 'code4') {
+    setCode4(v)
+  } else {
+    setCode6(v)
+  }
+}
+
+function majorPathItems(): any[] {
+  const items = [] as any[]
+  if (degree.value == '全部') {
+    items.push(pathItem('degree', '全部', majorStage.value == 'degree'))
+    return items
+  }
+  items.push(pathItem('degree', degree.value, majorStage.value == 'degree'))
+  if (code2.value == '') {
+    items.push(pathItem('code2', '请选择', majorStage.value == 'code2'))
+    return items
+  }
+  items.push(pathItem('code2', code2ShortName(code2.value), majorStage.value == 'code2'))
+  if (code4.value == '') {
+    items.push(pathItem('code4', '请选择', majorStage.value == 'code4'))
+    return items
+  }
+  items.push(pathItem('code4', code4ShortName(code4.value), majorStage.value == 'code4'))
+  if (code6.value == '') {
+    items.push(pathItem('code6', '请选择', majorStage.value == 'code6'))
+  } else {
+    items.push(pathItem('code6', code6ShortName(code6.value), majorStage.value == 'code6'))
+  }
+  return items
+}
+
+function pathItem(stage:string, label:string, isActive:boolean): any {
+  return { stage: stage, label: label, active: isActive }
+}
+
+function majorOptions(): any[] {
+  const result = [] as any[]
+  if (majorStage.value == 'degree') {
+    for (let i = 0; i < degreeTabs.length; i++) {
+      result.push(optionItem(degreeTabs[i], degreeTabs[i], degree.value == degreeTabs[i]))
+    }
+  } else if (majorStage.value == 'code2') {
+    const list = code2Options()
+    for (let i = 0; i < list.length; i++) {
+      result.push(optionItem(list[i], code2Label(list[i]), code2.value == list[i]))
+    }
+  } else if (majorStage.value == 'code4') {
+    const list = code4Options()
+    for (let i = 0; i < list.length; i++) {
+      result.push(optionItem(list[i], code4Label(list[i]), code4.value == list[i]))
+    }
+  } else {
+    const list = code6Options()
+    for (let i = 0; i < list.length; i++) {
+      result.push(optionItem(list[i], code6Label(list[i]), code6.value == list[i]))
+    }
+  }
+  return result
+}
+
+function optionItem(value:string, label:string, isActive:boolean): any {
+  return { value: value, label: label, active: isActive }
+}
+
+function code2Options(): string[] {
+  if (degree.value == '专业型硕士') return mergeOptions(['','01','02','03','04','05','06','08','09','10','11','12','13','14'], twoCodes.value)
+  return mergeOptions(['','01','02','03','04','05','06','07','08','09','10','11','12','13','14'], twoCodes.value)
+}
+
+function code4Options(): string[] {
+  let base = [''] as string[]
+  if (degree.value == '专业型硕士') {
+    if (code2.value == '01') base = ['','0151']
+    else if (code2.value == '02') base = ['','0251','0252','0253','0254','0255','0256']
+    else if (code2.value == '03') base = ['','0351','0352','0353','0354']
+    else if (code2.value == '04') base = ['','0451','0452','0453','0454']
+    else if (code2.value == '05') base = ['','0551','0552','0553']
+    else if (code2.value == '08') base = ['','0851','0853','0854','0855','0856','0857','0858','0859','0860','0861']
+    else if (code2.value == '09') base = ['','0951','0952','0953','0954']
+    else if (code2.value == '10') base = ['','1051','1052','1053','1054','1055','1056','1057']
+    else if (code2.value == '11') base = ['','1151']
+    else if (code2.value == '12') base = ['','1251','1252','1253','1254','1255','1256']
+    else if (code2.value == '13') base = ['','1352','1353','1354','1355','1356','1357']
+    else if (code2.value == '14') base = ['','1451','1452']
+  } else {
+    if (code2.value == '01') base = ['','0101']
+    else if (code2.value == '02') base = ['','0201','0202']
+    else if (code2.value == '03') base = ['','0301','0302','0303','0305']
+    else if (code2.value == '04') base = ['','0401','0402']
+    else if (code2.value == '05') base = ['','0501','0502','0503']
+    else if (code2.value == '06') base = ['','0601','0602','0603']
+    else if (code2.value == '07') base = ['','0701','0702','0703','0705']
+    else if (code2.value == '08') base = ['','0801','0802','0803','0804','0805','0807','0812','0814']
+    else if (code2.value == '10') base = ['','1001','1002','1007']
+    else if (code2.value == '12') base = ['','1201','1202','1204']
+    else if (code2.value == '13') base = ['','1301']
+  }
+  return mergeOptions(base, fourCodes.value)
+}
+
+function code6Options(): string[] {
+  let base = [''] as string[]
+  if (code4.value == '0854') base = ['','085400','085401','085402','085403','085404','085405','085406','085407','085408','085410','085411','085412']
+  else if (code4.value == '0101') base = ['','010100','010101','010102','010103','010104','010105','010106','010107','010108']
+  else if (code4.value == '0202') base = ['','020201','020202','020203','020204','020205','020206']
+  else if (code4.value == '1253') base = ['','125300']
+  else if (code4.value == '0151') base = ['','015100']
+  return mergeOptions(base, sixCodes.value)
+}
+
+function mergeOptions(base:string[], extra:string[]): string[] {
+  const seen:any = {}
+  const result = [] as string[]
+  for (let i = 0; i < base.length; i++) {
+    if (seen[base[i]] == null) {
+      seen[base[i]] = true
+      result.push(base[i])
+    }
+  }
+  for (let i = 0; i < extra.length; i++) {
+    if (seen[extra[i]] == null) {
+      seen[extra[i]] = true
+      result.push(extra[i])
+    }
+  }
+  return result
+}
+
+function code2Label(c:string): string { return c == '' ? '全部' : '[' + c + '] ' + code2ShortName(c) }
+function code4Label(c:string): string { return c == '' ? '全部' : '[' + c + '] ' + code4ShortName(c) }
+function code6Label(c:string): string { return c == '' ? '全部' : '[' + c + '] ' + code6ShortName(c) }
+function code2ShortName(c:string): string {
+  if (c == '01') return '哲学'
+  if (c == '02') return '经济学'
+  if (c == '03') return '法学'
+  if (c == '04') return '教育学'
+  if (c == '05') return '文学'
+  if (c == '06') return '历史学'
+  if (c == '07') return '理学'
+  if (c == '08') return '工学'
+  if (c == '09') return '农学'
+  if (c == '10') return '医学'
+  if (c == '11') return '军事学'
+  if (c == '12') return '管理学'
+  if (c == '13') return '艺术学'
+  if (c == '14') return '交叉学科'
+  return c
+}
+function code4ShortName(c:string): string {
+  if (c == '0101') return '哲学'
+  if (c == '0151') return '应用伦理'
+  if (c == '0201') return '理论经济学'
+  if (c == '0202') return '应用经济学'
+  if (c == '0251') return '金融'
+  if (c == '0252') return '应用统计'
+  if (c == '0253') return '税务'
+  if (c == '0254') return '国际商务'
+  if (c == '0255') return '保险'
+  if (c == '0256') return '资产评估'
+  if (c == '0301') return '法学'
+  if (c == '0302') return '政治学'
+  if (c == '0303') return '社会学'
+  if (c == '0305') return '马克思主义理论'
+  if (c == '0351') return '法律'
+  if (c == '0352') return '社会工作'
+  if (c == '0353') return '警务'
+  if (c == '0354') return '知识产权'
+  if (c == '0401') return '教育学'
+  if (c == '0402') return '心理学'
+  if (c == '0451') return '教育'
+  if (c == '0452') return '体育'
+  if (c == '0453') return '国际中文教育'
+  if (c == '0454') return '应用心理'
+  if (c == '0501') return '中国语言文学'
+  if (c == '0502') return '外国语言文学'
+  if (c == '0503') return '新闻传播学'
+  if (c == '0551') return '翻译'
+  if (c == '0552') return '新闻与传播'
+  if (c == '0553') return '出版'
+  if (c == '0601') return '考古学'
+  if (c == '0602') return '中国史'
+  if (c == '0603') return '世界史'
+  if (c == '0701') return '数学'
+  if (c == '0702') return '物理学'
+  if (c == '0703') return '化学'
+  if (c == '0705') return '地理学'
+  if (c == '0801') return '力学'
+  if (c == '0802') return '机械工程'
+  if (c == '0803') return '光学工程'
+  if (c == '0804') return '仪器科学与技术'
+  if (c == '0805') return '材料科学与工程'
+  if (c == '0807') return '动力工程及工程热物理'
+  if (c == '0812') return '计算机科学与技术'
+  if (c == '0814') return '土木工程'
+  if (c == '0851') return '建筑'
+  if (c == '0853') return '城乡规划'
+  if (c == '0854') return '电子信息'
+  if (c == '0855') return '机械'
+  if (c == '0856') return '材料与化工'
+  if (c == '0857') return '资源与环境'
+  if (c == '0858') return '能源动力'
+  if (c == '0859') return '土木水利'
+  if (c == '0860') return '生物与医药'
+  if (c == '0861') return '交通运输'
+  if (c == '0951') return '农业'
+  if (c == '0952') return '兽医'
+  if (c == '0953') return '风景园林'
+  if (c == '0954') return '林业'
+  if (c == '1001') return '基础医学'
+  if (c == '1002') return '临床医学'
+  if (c == '1007') return '药学'
+  if (c == '1051') return '临床医学'
+  if (c == '1052') return '口腔医学'
+  if (c == '1053') return '公共卫生'
+  if (c == '1054') return '护理'
+  if (c == '1055') return '药学'
+  if (c == '1056') return '中药'
+  if (c == '1057') return '中医'
+  if (c == '1151') return '军事'
+  if (c == '1201') return '管理科学与工程'
+  if (c == '1202') return '工商管理学'
+  if (c == '1204') return '公共管理学'
+  if (c == '1251') return '工商管理'
+  if (c == '1252') return '公共管理'
+  if (c == '1253') return '会计'
+  if (c == '1254') return '旅游管理'
+  if (c == '1255') return '图书情报'
+  if (c == '1256') return '工程管理'
+  if (c == '1301') return '艺术学'
+  if (c == '1352') return '音乐'
+  if (c == '1353') return '舞蹈'
+  if (c == '1354') return '戏剧与影视'
+  if (c == '1355') return '戏曲与曲艺'
+  if (c == '1356') return '美术与书法'
+  if (c == '1357') return '设计'
+  if (c == '1451') return '文物'
+  if (c == '1452') return '密码'
+  return c
+}
+function code6ShortName(c:string): string {
+  if (c == '010100') return '哲学'
+  if (c == '010108') return '科学技术哲学'
+  if (c == '015100') return '应用伦理'
+  if (c == '020201') return '国民经济学'
+  if (c == '020202') return '区域经济学'
+  if (c == '085400') return '电子信息'
+  if (c == '085401') return '新一代电子信息技术'
+  if (c == '085402') return '通信工程（含宽带网络、移动通信等）'
+  if (c == '085403') return '集成电路工程'
+  if (c == '085404') return '计算机技术'
+  if (c == '085405') return '软件工程'
+  if (c == '085406') return '控制工程'
+  if (c == '085407') return '仪器仪表工程'
+  if (c == '085408') return '光电信息工程'
+  if (c == '085410') return '人工智能'
+  if (c == '085411') return '大数据技术与工程'
+  if (c == '085412') return '网络与信息安全'
+  if (c == '125300') return '会计'
+  return majorNameByCode(c)
+}
+function majorNameByCode(c:string): string {
+  for (let i = 0; i < majors.value.length; i++) {
+    const m:any = majors.value[i]
+    if (m.majorCode == c && m.majorName != null) return m.majorName
+  }
+  return c
+}
+
+function applyMajorFilter(){
+  visibleMajors.value = majors.value.filter((m:any)=>{ const c=m.majorCode==null?'':m.majorCode; const n=m.majorName==null?'':m.majorName; const okKw=keyword.value==''||c.indexOf(keyword.value)>=0||n.indexOf(keyword.value)>=0; const okStudy=study.value=='全部'||m.studyType==study.value; const okDegree=degree.value=='全部'||degreeName(c)==degree.value; const prefix=code6.value!=''?code6.value:(code4.value!=''?code4.value:code2.value); const okCode=prefix==''||c.indexOf(prefix)==0; return okKw&&okStudy&&okDegree&&okCode })
+}
+function matchesDegree(c:string):boolean{ return degree.value == '全部' || degreeName(c) == degree.value }
+function degreeName(c:string):string{
+  for(let i=0;i<professionalPrefixes.length;i++){ if(c.indexOf(professionalPrefixes[i])==0)return '专业型硕士' }
+  return '学术型硕士'
+}
+function factItems(): any[] {
+  const list = [] as any[]
+  if (profile.value.facts != null) {
+    for (let i = 0; i < profile.value.facts.length; i++) {
+      list.push(profile.value.facts[i])
+    }
+  }
+  ensureFact(list, '重点实验室', '10', '个')
+  ensureFact(list, '博士点', '36/--', '个')
+  return orderedFacts(list)
+}
+function ensureFact(list: any[], label: string, value: string, unit: string) {
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].factLabel == label) return
+  }
+  list.push({ factLabel: label, factValue: value, unit: unit })
+}
+function orderedFacts(list: any[]): any[] {
+  const labels = ['建校时间','占地面积','国家重点学科','重点实验室','博士点','硕士点']
+  const result = [] as any[]
+  for (let i = 0; i < labels.length; i++) {
+    for (let j = 0; j < list.length; j++) {
+      if (list[j].factLabel == labels[i]) result.push(list[j])
+    }
+  }
+  return result
+}
+function openMajor(m:any){ go('/pages/major/school-detail?id=' + m.id + '&schoolId=' + schoolId) }
+function openSubjects(){ go('/pages/school/subjects?id=' + schoolId) }
+function openNotice(item:any){ go('/pages/school/notice?schoolId=' + schoolId + '&id=' + item.id) }
+function toggleFavorite(){
+  if (favorite.value) {
+    removeFavoriteSchool(schoolId)
+    favorite.value = false
+    uni.showToast({ title: '已取消收藏', icon: 'none' })
+    return
+  }
+  addFavoriteSchool(currentFavoriteSchool())
+  favorite.value = true
+  uni.showToast({ title: '已收藏', icon: 'none' })
+}
+
+function currentFavoriteSchool(): any {
+  return {
+    id: schoolId,
+    schoolId: schoolId,
+    schoolName: profile.value.schoolName == null ? '' : String(profile.value.schoolName),
+    region: profile.value.region == null ? '' : String(profile.value.region),
+    schoolType: profile.value.schoolType == null ? '' : String(profile.value.schoolType),
+    logoUrl: logo.value,
+    majorCount: majors.value.length,
+    enrollCount: totalEnrollment(),
+    createdAt: formatFavoriteTime()
+  }
+}
+
+function totalEnrollment(): number {
+  let total = 0
+  for (let i = 0; i < majors.value.length; i++) {
+    const item = majors.value[i] as any
+    if (item.enrollmentNum != null) total += Number(item.enrollmentNum)
+  }
+  return total
+}
+
+function formatFavoriteTime(): string {
+  const now = new Date()
+  const month = now.getMonth() + 1
+  const day = now.getDate()
+  const hour = now.getHours()
+  const minute = now.getMinutes()
+  return month + '-' + day + ' ' + padFavorite(hour) + ':' + padFavorite(minute)
+}
+
+function padFavorite(value: number): string {
+  return value < 10 ? '0' + value : String(value)
+}
+function openAi(){ go('/pages/ai/index') }
+function back(){ uni.navigateBack() }
+</script>
+
+<style>
+.page{background:#f5f6f8;min-height:100%;padding-bottom:84px;}
+.school-header{position:relative;}
+.cover{height:170px;background:linear-gradient(180deg,#667684,#2f3438);position:relative;overflow:hidden;}
+.cover-img{position:absolute;left:0;top:0;width:100%;height:170px;}
+.back{position:absolute;top:44px;left:18px;color:#fff;font-size:42px;}
+.profile{background:#fff;margin-top:-28px;border-radius:18px 18px 0 0;padding:50px 18px 14px;position:relative;}
+.logo-wrap{position:absolute;left:18px;top:98px;width:88px;height:88px;border-radius:50%;overflow:hidden;background:#fff;border:4px solid #fff;box-sizing:border-box;z-index:3;}
+.logo{width:100%;height:100%;border-radius:50%;background:#fff;}
+.name{display:block;font-size:27px;font-weight:900;color:#20242a;margin-top:12px;}
+.sub{display:block;color:#666;margin-top:8px;font-size:15px;}
+.rank-row{display:flex;flex-direction:row;flex-wrap:wrap;margin:14px 0;}
+.rank{display:block;color:#ff6a1a;background:#fff3eb;border:1px solid #ffd7c1;border-radius:6px;padding:5px 8px;margin-right:6px;margin-bottom:6px;font-size:13px;}
+.tabs{display:flex;flex-direction:row;justify-content:space-between;}
+.tab{width:20%;text-align:center;font-size:17px;color:#666;padding:10px 0;}
+.tab.active{color:#222;font-weight:900;border-bottom:4px solid #ff6a1a;}
+.panel,.facts,.subjects-card{background:#fff;margin:12px 14px;border-radius:12px;padding:16px;}
+.intro{font-size:16px;line-height:27px;color:#666;}
+.orange{background:#ff7a2f;color:#fff;border-radius:5px;padding:2px 6px;}
+.address{background:#f6f8fa;border-radius:10px;margin-top:14px;padding:12px;color:#666;line-height:26px;}
+.muted{color:#a0a6af;margin-right:14px;}
+.btns{display:flex;flex-direction:row;justify-content:space-between;margin-top:14px;}
+.btns button{width:48%;height:42px;border-radius:9px;color:#ff6a1a;background:#fff7ef;}
+.major-filter-bar{display:flex;flex-direction:row;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.filter-trigger{width:23%;height:42px;line-height:42px;color:#666;font-size:16px;text-align:center;}
+.filter-trigger.active{color:#ff6a1a;font-weight:800;}
+.filter-arrow{font-size:10px;color:#aaa;}
+.major-search-wrap{width:50%;height:42px;background:#fff;border-radius:8px;display:flex;flex-direction:row;align-items:center;padding:0 10px;box-sizing:border-box;}
+.search-icon{width:24px;color:#b5bac1;font-size:20px;}
+.major-search{flex:1;height:42px;color:#222;font-size:15px;}
+.filter-sheet{background:#fff;border-radius:10px;padding:12px;margin-bottom:12px;box-shadow:0 8px 20px rgba(0,0,0,.06);}
+.major-sheet{height:390px;padding:12px 4px 4px;overflow:hidden;box-sizing:border-box;}
+.filter-chip{display:block;background:#f3f4f6;color:#666;border-radius:8px;padding:7px 10px;font-size:13px;margin-right:8px;margin-bottom:8px;}
+.filter-chip.active{background:#fff0e8;color:#ff6a1a;font-weight:800;}
+.major-path{width:100%;height:54px;margin-bottom:4px;overflow:hidden;}
+.path-row{display:flex;flex-direction:row;align-items:flex-start;height:54px;padding:0 10px;}
+.path-item{height:50px;margin-right:30px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;flex-shrink:0;}
+.path-text{font-size:18px;color:#666;line-height:34px;white-space:nowrap;}
+.path-item.active .path-text{color:#20242a;font-weight:900;}
+.path-underline{width:34px;height:4px;border-radius:4px;background:#ff6a1a;margin-top:3px;}
+.major-option-list{height:314px;padding:4px 12px 2px;box-sizing:border-box;overflow:hidden;}
+.major-option{min-height:62px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;}
+.major-option-text{flex:1;color:#666;font-size:18px;line-height:25px;}
+.major-option-text.active{color:#ff6a1a;font-weight:800;}
+.major-check{width:30px;height:30px;border-radius:50%;background:#ff6a1a;color:#fff;text-align:center;line-height:30px;font-size:19px;font-weight:900;margin-left:14px;}
+.major-card{padding:18px 16px;border-radius:12px;background:#fff;margin-top:12px;}
+.major-title{display:block;font-size:20px;font-weight:900;color:#20242a;line-height:26px;}
+.major-college{display:block;color:#777;font-size:15px;margin-top:8px;}
+.major-stat{display:flex;flex-direction:row;justify-content:space-between;background:#fafafa;border-radius:8px;margin-top:14px;padding:12px 14px;}
+.major-stat-label{display:block;color:#777;font-size:14px;}
+.major-stat-value{display:block;color:#20242a;font-size:17px;font-weight:900;margin-top:6px;}
+.empty{color:#8a929e;text-align:center;}
+.facts-title{font-size:19px;font-weight:800;}
+.fact-grid{display:flex;flex-direction:row;flex-wrap:wrap;margin-top:18px;}
+.fact{width:33%;margin-bottom:18px;}
+.fact-value{display:block;font-size:22px;font-weight:900;color:#222;}
+.fact-label{display:block;color:#999;font-size:13px;margin-top:6px;}
+.section-title{display:block;font-size:20px;font-weight:900;color:#20242a;margin-bottom:18px;}
+.table-head,.subject-row{display:flex;flex-direction:row;align-items:center;}
+.table-head{border-bottom:1px solid #f1f1f1;padding-bottom:10px;color:#c1c4ca;font-size:14px;}
+.subject-row{min-height:52px;color:#20242a;font-size:17px;}
+.subject-name{width:64%;}
+.subject-eval{width:18%;text-align:center;color:#666;}
+.subject-doc{width:18%;text-align:right;color:#666;}
+.subject-empty{display:block;text-align:center;color:#a0a6af;font-size:15px;padding:18px 0 8px;}
+.view-all{display:block;text-align:center;color:#a0a6af;font-size:16px;margin-top:10px;}
+.score-panel{background:#f5f6f8;padding:12px 14px 18px;}
+.score-filter-bar{display:flex;flex-direction:row;align-items:center;justify-content:space-between;margin-bottom:8px;}
+.score-picker{width:23%;}
+.score-filter-trigger{display:block;width:100%;height:38px;line-height:38px;color:#666;font-size:14px;text-align:center;}
+.score-filter-trigger.year{color:#ff6a1a;font-weight:800;}
+.score-filter-trigger.active{color:#ff6a1a;font-weight:800;}
+.score-search-wrap{width:50%;height:38px;background:#fff;border-radius:8px;display:flex;flex-direction:row;align-items:center;padding:0 9px;box-sizing:border-box;}
+.score-search{flex:1;height:38px;color:#222;font-size:14px;}
+.score-note{display:block;color:#999;font-size:14px;line-height:22px;margin-bottom:10px;}
+.score-table-scroll{width:100%;background:#fff;border-radius:10px;border:1px solid #edf0f3;box-sizing:border-box;}
+.score-table{width:720px;}
+.score-tr{display:flex;flex-direction:row;min-height:62px;border-bottom:1px solid #edf0f3;}
+.score-tr:last-child{border-bottom:0;}
+.score-head{min-height:46px;background:#fafafa;}
+.score-cell{display:flex;flex-direction:column;justify-content:center;padding:8px 9px;border-right:1px solid #edf0f3;color:#30343a;font-size:15px;box-sizing:border-box;}
+.score-cell:last-child{border-right:0;}
+.score-head .score-cell{color:#666;font-size:14px;font-weight:800;}
+.major-name-cell{width:175px;}
+.college-cell{width:150px;}
+.score-cell-small{width:79px;text-align:left;}
+.score-major-name{display:block;color:#20242a;font-size:16px;font-weight:800;line-height:22px;}
+.score-major-code{display:block;color:#b1b5bc;font-size:13px;line-height:18px;margin-top:1px;}
+.score-direction{display:block;color:#ff6a1a;font-size:12px;line-height:18px;margin-top:2px;}
+.score-empty{display:block;color:#a0a6af;text-align:center;font-size:15px;padding:18px 0;}
+.notice-panel{background:#f5f6f8;padding:12px 14px 18px;}
+.notice-card{background:#fff;border-radius:12px;padding:16px;margin-bottom:10px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;}
+.notice-main{display:flex;flex-direction:column;flex:1;}
+.notice-title{display:block;color:#20242a;font-size:17px;font-weight:900;line-height:24px;}
+.notice-time{display:block;color:#9aa1aa;font-size:13px;line-height:20px;margin-top:4px;}
+.notice-arrow{display:block;color:#b5bac2;font-size:24px;font-weight:800;margin-left:12px;}
+.notice-empty{display:block;background:#fff;border-radius:12px;color:#a0a6af;text-align:center;font-size:15px;padding:22px 0;}
+.bottom{position:fixed;left:0;right:0;bottom:0;height:66px;background:#fff;display:flex;flex-direction:row;align-items:center;justify-content:space-between;padding:8px 16px;box-shadow:0 -8px 24px rgba(0,0,0,.08);}
+.bottom text{width:48%;height:44px;line-height:44px;border-radius:10px;font-size:15px;font-weight:800;text-align:center;box-sizing:border-box;}
+.collect{color:#666;background:#f7f8fa;border:1px solid #eceff3;}
+.collect.active{color:#ffb300;background:#fff8e1;border:1px solid #ffd86b;}
+.ai-entry{color:#ff6a1a;background:#fff7ef;border:1px solid #ff6a1a;}
+</style>

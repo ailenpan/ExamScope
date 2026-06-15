@@ -1,0 +1,222 @@
+<template>
+  <view class="page">
+    <view class="top"><text class="back" @click="back">‹</text><input class="search" v-model="keyword" placeholder="请输入院校名称" @input="applyFilter" /></view>
+    <view class="filters">
+      <text :class="regionOpen ? 'filter active' : 'filter'" @click="toggleRegion">院校位置 <text class="arrow">{{ regionOpen ? '▲' : '▼' }}</text></text>
+      <text :class="typeOpen ? 'filter active' : 'filter'" @click="toggleType">院校类型 <text class="arrow">{{ typeOpen ? '▲' : '▼' }}</text></text>
+      <text :class="levelOpen ? 'filter active' : 'filter'" @click="toggleLevel">院校层次 <text class="arrow">{{ levelOpen ? '▲' : '▼' }}</text></text>
+    </view>
+    <view v-if="regionOpen || typeOpen || levelOpen" class="mask" @click="closeSheets"></view>
+    <view v-if="regionOpen" class="sheet region-sheet">
+      <view class="region-content">
+        <view class="region-tabs">
+          <text v-for="group in regionGroups" :key="group.name" :class="regionGroup == group.name ? 'region-tab active' : 'region-tab'" @click="setRegionGroup(group.name)">{{ group.name }}</text>
+        </view>
+        <scroll-view class="region-options" scroll-y="true">
+          <view v-for="item in currentRegions()" :key="item.name" class="region-option" @click="chooseRegion(item.name)">
+            <view class="region-label"><text>{{ item.name }}</text><text v-if="item.count != ''" class="region-count">{{ item.count }}</text></view>
+            <text :class="isRegionSelected(item.name) ? 'check checked' : 'check'">{{ isRegionSelected(item.name) ? '✓' : '' }}</text>
+          </view>
+        </scroll-view>
+      </view>
+      <view class="sheet-actions"><button class="ghost" @click="clearRegion">重置</button><button class="solid" @click="toggleRegion">确定</button></view>
+    </view>
+    <view v-if="typeOpen" class="sheet compact">
+      <view class="sheet-grid"><text v-for="item in schoolTypes" :key="item" :class="isTypeSelected(item) ? 'chip active' : 'chip'" @click="chooseType(item)">{{ item }}</text></view>
+      <view class="sheet-actions"><button class="ghost" @click="clearType">重置</button><button class="solid" @click="toggleType">确定</button></view>
+    </view>
+    <view v-if="levelOpen" class="sheet compact">
+      <view class="sheet-grid"><text v-for="item in schoolLevels" :key="item" :class="isLevelSelected(item) ? 'chip active' : 'chip'" @click="chooseLevel(item)">{{ item }}</text></view>
+      <view class="sheet-actions"><button class="ghost" @click="clearLevel">重置</button><button class="solid" @click="toggleLevel">确定</button></view>
+    </view>
+    <scroll-view class="list" scroll-y="true">
+      <text class="count">院校（{{ filtered.length }}所）</text>
+      <view v-for="school in filtered" :key="school.id" class="school-card" @click="openDetail(school.id)">
+        <image class="logo" :src="schoolLogo(school)"></image>
+        <view class="main">
+          <view class="row"><text class="name">{{ school.schoolName }} 🔥</text><text class="region">⌖ {{ school.region }}</text></view>
+          <view class="tags"><text v-for="tag in tags(school.schoolType)" :key="tag" class="tag">{{ tag }}</text></view>
+          <view class="stats"><text>招生专业数：<text class="strong">{{ school.majorCount || 0 }}</text></text><text>招生人数：<text class="strong">{{ school.enrollCount || 0 }}</text></text></view>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+</template>
+
+<script setup lang="uts">
+import { assetUrl, getSchools, go } from '../../utils/api.uts'
+
+const schools = ref([] as any[])
+const filtered = ref([] as any[])
+const keyword = ref('')
+const regionsSelected = ref([] as string[])
+const schoolTypesSelected = ref([] as string[])
+const schoolLevelsSelected = ref([] as string[])
+const regionOpen = ref(false)
+const typeOpen = ref(false)
+const levelOpen = ref(false)
+const regionGroup = ref('A区')
+const regionGroups = [
+  { name: 'A区', items: [
+    { name: '全部', count: '' }, { name: '北京', count: '201所' }, { name: '天津', count: '32所' },
+    { name: '河北', count: '28所' }, { name: '山西', count: '18所' }, { name: '辽宁', count: '50所' },
+    { name: '吉林', count: '27所' }, { name: '黑龙江', count: '32所' }, { name: '上海', count: '64所' },
+    { name: '江苏', count: '55所' }, { name: '浙江', count: '38所' }, { name: '安徽', count: '31所' },
+    { name: '福建', count: '26所' }, { name: '江西', count: '24所' }, { name: '山东', count: '45所' },
+    { name: '河南', count: '35所' }, { name: '湖北', count: '43所' }, { name: '湖南', count: '37所' },
+    { name: '广东', count: '53所' }, { name: '重庆', count: '24所' }, { name: '四川', count: '48所' },
+    { name: '陕西', count: '49所' }
+  ] },
+  { name: 'B区', items: [
+    { name: '全部', count: '' }, { name: '内蒙古', count: '18所' }, { name: '广西', count: '20所' },
+    { name: '海南', count: '9所' }, { name: '贵州', count: '14所' }, { name: '云南', count: '20所' },
+    { name: '西藏', count: '4所' }, { name: '甘肃', count: '16所' }, { name: '青海', count: '5所' },
+    { name: '宁夏', count: '6所' }, { name: '新疆', count: '12所' }
+  ] },
+  { name: '其他', items: [
+    { name: '全部', count: '' }, { name: '港澳台', count: '' }, { name: '其他', count: '' }
+  ] }
+] as any[]
+const schoolTypes = ['综合类','理工类','农林类','医药类','师范类','语言类','财经类','政法类','艺术类','其他']
+const schoolLevels = ['985','211','双一流','自划线','申请制','科研院所','普通院校']
+
+onLoad(() => {
+  getSchools((data: any) => {
+    schools.value = data.records == null ? data : data.records
+    filtered.value = schools.value
+  })
+})
+
+function applyFilter() {
+  const kw = keyword.value
+  filtered.value = schools.value.filter((item: any) => {
+    const okKw = kw == '' || item.schoolName.indexOf(kw) >= 0
+    const okRegion = matchesAnyRegion(item.region == null ? '' : item.region)
+    const typeText = item.schoolType == null ? '' : item.schoolType
+    const okType = matchesAnyType(typeText)
+    const okLevel = matchesAnyLevel(typeText)
+    return okKw && okRegion && okType && okLevel
+  })
+}
+
+function schoolLogo(school: any): string {
+  if (school != null && school.logoUrl != null && school.logoUrl != '') return assetUrl(school.logoUrl)
+  return '/static/logo.png'
+}
+
+function toggleRegion(){ regionOpen.value = !regionOpen.value; typeOpen.value = false; levelOpen.value = false }
+function toggleType(){ typeOpen.value = !typeOpen.value; regionOpen.value = false; levelOpen.value = false }
+function toggleLevel(){ levelOpen.value = !levelOpen.value; regionOpen.value = false; typeOpen.value = false }
+function closeSheets(){ regionOpen.value = false; typeOpen.value = false; levelOpen.value = false }
+function setRegionGroup(value: string){ regionGroup.value = value }
+function currentRegions(): any[] {
+  for (let i = 0; i < regionGroups.length; i++) {
+    const group = regionGroups[i] as any
+    if (group.name == regionGroup.value) return group.items
+  }
+  return []
+}
+function hasValue(values: string[], value: string): boolean {
+  for (let i = 0; i < values.length; i++) {
+    if (values[i] == value) return true
+  }
+  return false
+}
+function toggleValue(values: string[], value: string): string[] {
+  const next = [] as string[]
+  let found = false
+  for (let i = 0; i < values.length; i++) {
+    if (values[i] == value) {
+      found = true
+    } else {
+      next.push(values[i])
+    }
+  }
+  if (!found) next.push(value)
+  return next
+}
+function matchesAnyRegion(value: string): boolean {
+  if (regionsSelected.value.length == 0) return true
+  return hasValue(regionsSelected.value, value)
+}
+function matchesAnyType(value: string): boolean {
+  if (schoolTypesSelected.value.length == 0) return true
+  for (let i = 0; i < schoolTypesSelected.value.length; i++) {
+    const target = schoolTypesSelected.value[i].replace('类','')
+    if (value.indexOf(target) >= 0) return true
+  }
+  return false
+}
+function matchesAnyLevel(value: string): boolean {
+  if (schoolLevelsSelected.value.length == 0) return true
+  for (let i = 0; i < schoolLevelsSelected.value.length; i++) {
+    if (value.indexOf(schoolLevelsSelected.value[i]) >= 0) return true
+  }
+  return false
+}
+function isRegionSelected(value: string): boolean {
+  if (value == '全部') return regionsSelected.value.length == 0
+  return hasValue(regionsSelected.value, value)
+}
+function isTypeSelected(value: string): boolean { return hasValue(schoolTypesSelected.value, value) }
+function isLevelSelected(value: string): boolean { return hasValue(schoolLevelsSelected.value, value) }
+function chooseRegion(value: string){
+  if (value == '全部') {
+    regionsSelected.value = [] as string[]
+  } else {
+    regionsSelected.value = toggleValue(regionsSelected.value, value)
+  }
+  applyFilter()
+}
+function clearRegion(){ regionsSelected.value = [] as string[]; applyFilter() }
+function chooseType(value: string){ schoolTypesSelected.value = toggleValue(schoolTypesSelected.value, value); applyFilter() }
+function clearType(){ schoolTypesSelected.value = [] as string[]; applyFilter() }
+function chooseLevel(value: string){ schoolLevelsSelected.value = toggleValue(schoolLevelsSelected.value, value); applyFilter() }
+function clearLevel(){ schoolLevelsSelected.value = [] as string[]; applyFilter() }
+function tags(value: string): string[] { return value == null ? ['普通院校'] : value.split(' ') }
+function openDetail(id: any){ go('/pages/school/detail?id=' + id) }
+function back(){ uni.navigateBack() }
+</script>
+
+<style>
+.page{position:relative;background:#f3f3f4;min-height:100%;padding-top:44px;}
+.top{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;padding:10px 14px;background:#fff;}
+.back{display:block;font-size:38px;line-height:42px;color:#5b636b;width:34px;text-align:left;}
+.search{flex:1;height:42px;border:1px solid #e5e7eb;border-radius:12px;padding:0 14px;background:#fff;font-size:15px;}
+.filters{height:52px;display:flex;flex-direction:row;justify-content:space-around;align-items:center;background:#fff;border-bottom:1px solid #e8e8e8;}
+.filter{width:33.333%;text-align:center;font-size:16px;color:#686d73;}
+.filter.active{color:#ff6a1a;font-weight:700;}
+.arrow{font-size:11px;}
+.mask{position:fixed;left:0;right:0;top:148px;bottom:0;background:rgba(0,0,0,.58);z-index:1;}
+.sheet{position:fixed;left:0;right:0;top:148px;background:#fff;z-index:2;padding:18px 14px 14px;border-radius:0 0 10px 10px;box-shadow:0 12px 24px rgba(0,0,0,.18);}
+.region-sheet{padding:0 0 14px;}
+.region-content{height:420px;display:flex;flex-direction:row;background:#fff;}
+.region-tabs{width:40%;background:#f4f4f4;padding-top:14px;}
+.region-tab{display:block;height:64px;line-height:64px;padding-left:18px;color:#666;font-size:18px;}
+.region-tab.active{color:#ff6a1a;background:#fff;font-weight:700;}
+.region-options{flex:1;background:#fff;padding:14px 14px 0;box-sizing:border-box;}
+.region-option{display:flex;flex-direction:row;align-items:center;justify-content:space-between;height:58px;}
+.region-label{display:flex;flex-direction:row;align-items:center;color:#666;font-size:18px;}
+.region-count{margin-left:10px;background:#f5f5f5;border-radius:6px;padding:4px 7px;color:#666;font-size:14px;}
+.check{width:18px;height:18px;line-height:18px;text-align:center;border:1px solid #aaa;border-radius:2px;color:#ff6a1a;font-size:14px;}
+.check.checked{border-color:#ff6a1a;}
+.sheet-grid{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;}
+.chip{width:23%;text-align:center;background:#f2f2f2;border-radius:6px;padding:9px 0;color:#5c626a;margin-right:2%;margin-bottom:10px;}
+.chip.active{background:#fff6ee;color:#ff6a1a;font-weight:700;}
+.sheet-actions{display:flex;flex-direction:row;justify-content:space-between;margin-top:20px;padding:0 14px;}
+.ghost,.solid{width:48%;height:44px;border-radius:8px;font-size:16px;}
+.ghost{color:#ff6a1a;background:#fff;border:1px solid #ff6a1a;}
+.solid{color:#fff;background:#ff6a1a;border:1px solid #ff6a1a;}
+.list{height:calc(100vh - 148px);padding:10px 14px;box-sizing:border-box;}
+.count{display:block;color:#999;margin-bottom:10px;}
+.school-card{display:flex;flex-direction:row;background:#fff;border-radius:12px;padding:16px 12px;margin-bottom:12px;}
+.logo{width:58px;height:58px;border-radius:50%;margin-right:12px;}
+.main{flex:1;min-width:0;}
+.row{display:flex;flex-direction:row;justify-content:space-between;align-items:flex-start;}
+.name{font-size:19px;font-weight:800;color:#20242a;max-width:190px;}
+.region{font-size:13px;color:#999;}
+.tags{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;margin:9px 0 14px;}
+.tag{display:block;background:#f4f4f5;color:#666;padding:4px 7px;border-radius:5px;margin-right:6px;margin-bottom:6px;font-size:12px;line-height:16px;}
+.stats{display:flex;flex-direction:row;justify-content:space-between;border-top:1px solid #f0f0f0;padding-top:12px;color:#999;font-size:13px;}
+.strong{color:#222;font-weight:800;}
+</style>

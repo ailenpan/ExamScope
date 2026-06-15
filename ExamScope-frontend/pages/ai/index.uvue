@@ -1,0 +1,208 @@
+<template>
+  <scroll-view class="page" scroll-y="true">
+    <view class="top">
+      <text class="back" @click="back">‹</text>
+      <text class="title">AI择校</text>
+    </view>
+
+    <view class="card">
+      <view class="card-head">
+        <text class="block-title">生成择校报告</text>
+        <text class="pill">数据库评估</text>
+      </view>
+      <view class="inputs">
+        <input v-model="politics" type="number" placeholder="政治/管综" />
+        <input v-model="english" type="number" placeholder="英语" />
+        <input v-model="math" type="number" placeholder="数学/专业课一" />
+        <input v-model="major" type="number" placeholder="专业课二" />
+      </view>
+      <input class="wide" v-model="target" placeholder="目标院校或专业，例如 郑州大学 电子信息" />
+      <button class="primary" @click="generate">{{ loading ? '生成中...' : '生成择校报告' }}</button>
+    </view>
+
+    <view v-if="insufficientVisible" class="empty-card warning">
+      <text class="empty-title">数据不足，暂不能生成可靠报告</text>
+      <text class="empty-sub">{{ insufficientReason }}</text>
+      <text v-if="matchedText != ''" class="empty-sub">{{ matchedText }}</text>
+    </view>
+
+    <view v-else class="empty-card">
+      <text class="empty-title">输入成绩生成报告</text>
+      <text class="empty-sub">系统会优先根据复试线、拟录取名单、招生计划等真实数据评估。生成成功后会自动进入择校报告页。</text>
+    </view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+import { createEvaluation, go } from '../../utils/api.uts'
+
+const STORAGE_KEY = 'lastSchoolReport'
+const SCORE_KEY = 'mineScoreProfile'
+const TARGET_KEY = 'mineTargetProfile'
+
+const politics = ref('72')
+const english = ref('78')
+const math = ref('116')
+const major = ref('128')
+const target = ref('郑州大学 电子信息')
+
+const loading = ref(false)
+const insufficientVisible = ref(false)
+const insufficientReason = ref('')
+const matchedText = ref('')
+
+onLoad(() => {
+  loadSavedScores()
+  loadSavedTarget()
+})
+
+onShow(() => {
+  loadSavedScores()
+  loadSavedTarget()
+})
+
+function generate() {
+  if (loading.value) return
+  saveScores()
+  saveTarget()
+  const payload = {
+    politics: scoreNumber(politics.value),
+    english: scoreNumber(english.value),
+    math: scoreNumber(math.value),
+    major: scoreNumber(major.value),
+    target: target.value
+  }
+  loading.value = true
+  createEvaluation(payload, (data: any) => {
+    loading.value = false
+    if (data == null || data.fallback == true) {
+      applyInsufficient(data)
+      return
+    }
+    const nextReport = normalizeReport(data)
+    uni.setStorageSync(STORAGE_KEY, nextReport)
+    go('/pages/report/index')
+  })
+}
+
+function loadSavedScores() {
+  const cached = uni.getStorageSync(SCORE_KEY) as any
+  if (cached == null) return
+  politics.value = scoreString(cached.politics, politics.value)
+  english.value = scoreString(cached.english, english.value)
+  math.value = scoreString(cached.math, math.value)
+  major.value = scoreString(cached.major, major.value)
+}
+
+function saveScores() {
+  uni.setStorageSync(SCORE_KEY, {
+    politics: scoreNumber(politics.value),
+    english: scoreNumber(english.value),
+    math: scoreNumber(math.value),
+    major: scoreNumber(major.value)
+  })
+}
+
+function loadSavedTarget() {
+  const cached = uni.getStorageSync(TARGET_KEY) as any
+  if (cached == null || cached.target == null) return
+  target.value = String(cached.target)
+}
+
+function saveTarget() {
+  uni.setStorageSync(TARGET_KEY, {
+    target: target.value
+  })
+}
+
+function normalizeReport(data: any): any {
+  return {
+    target: target.value,
+    totalScore: data.totalScore == null ? currentTotal() : Number(data.totalScore),
+    chancePercent: data.chancePercent == null ? 0 : Number(data.chancePercent),
+    riskLabel: data.riskLabel == null || String(data.riskLabel) == '' ? riskFromChance(Number(data.chancePercent)) : String(data.riskLabel),
+    summary: data.summary == null ? '' : String(data.summary),
+    suggestions: data.suggestions == null ? [] as string[] : data.suggestions as string[],
+    sources: data.sources == null ? [] as any[] : data.sources as any[],
+    matchedSchool: data.matchedSchool == null ? {} : data.matchedSchool,
+    matchedMajor: data.matchedMajor == null ? {} : data.matchedMajor,
+    createdAt: formatNow()
+  }
+}
+
+function applyInsufficient(data: any) {
+  insufficientVisible.value = true
+  insufficientReason.value = data == null || data.fallbackReason == null || String(data.fallbackReason) == ''
+    ? (data == null || data.summary == null ? '系统暂未收录该院校/专业精确数据。' : String(data.summary))
+    : String(data.fallbackReason)
+  matchedText.value = data == null ? '' : buildMatchedText(data)
+}
+
+function buildMatchedText(report: any): string {
+  const school = report.matchedSchool == null ? {} : report.matchedSchool
+  const majorRow = report.matchedMajor == null ? {} : report.matchedMajor
+  const schoolName = school.schoolName == null ? '' : String(school.schoolName)
+  const majorName = majorRow.majorName == null ? '' : String(majorRow.majorName)
+  const majorCode = majorRow.majorCode == null ? '' : String(majorRow.majorCode)
+  if (schoolName == '' && majorName == '' && majorCode == '') return ''
+  return '已匹配：' + schoolName + ' ' + majorCode + ' ' + majorName
+}
+
+function riskFromChance(value: number): string {
+  if (value >= 80) return '较稳'
+  if (value >= 60) return '可冲'
+  return '风险较高'
+}
+
+function currentTotal(): number {
+  return scoreNumber(politics.value) + scoreNumber(english.value) + scoreNumber(math.value) + scoreNumber(major.value)
+}
+
+function scoreNumber(value: string): number {
+  const result = Number(value)
+  if (isNaN(result)) return 0
+  return result
+}
+
+function scoreString(value: any, fallback: string): string {
+  if (value == null || String(value) == '') return fallback
+  return String(value)
+}
+
+function formatNow(): string {
+  const now = new Date()
+  const month = now.getMonth() + 1
+  const day = now.getDate()
+  const hour = now.getHours()
+  const minute = now.getMinutes()
+  return month + '月' + day + '日 ' + pad(hour) + ':' + pad(minute)
+}
+
+function pad(value: number): string {
+  return value < 10 ? '0' + value : String(value)
+}
+
+function back() {
+  uni.navigateBack()
+}
+</script>
+
+<style>
+.page{background:#f5f6f8;min-height:100%;padding:44px 14px 24px;}
+.top{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;margin-bottom:14px;}
+.back{display:block;font-size:40px;line-height:42px;color:#555;width:38px;text-align:left;}
+.title{font-size:22px;font-weight:900;color:#172033;}
+.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;box-sizing:border-box;}
+.card-head{display:flex;flex-direction:row;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.block-title{display:block;font-size:18px;font-weight:900;color:#18212f;}
+.pill{font-size:12px;color:#0d8f83;background:#e8fbf6;padding:4px 8px;border-radius:7px;}
+.inputs{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:space-between;}
+input{width:48%;margin-bottom:10px;box-sizing:border-box;}
+.wide{width:100%;box-sizing:border-box;margin-top:10px;}
+input,.wide{height:42px;background:#f7f8fa;border-radius:9px;padding:0 12px;color:#1f2933;}
+.primary{height:44px;border-radius:10px;margin-top:14px;font-weight:800;background:#ff6a1a;color:#fff;}
+.empty-card{background:#fff;border-radius:14px;padding:22px 18px;box-sizing:border-box;text-align:center;}
+.warning{border:1px solid #ffe0c8;background:#fffaf6;}
+.empty-title{display:block;font-size:18px;font-weight:900;color:#172033;}
+.empty-sub{display:block;font-size:14px;color:#8a929e;line-height:24px;margin-top:10px;}
+</style>

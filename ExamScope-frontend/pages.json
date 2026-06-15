@@ -1,0 +1,143 @@
+{
+  "pages": [
+    {
+      "path": "pages/index/index",
+      "style": {
+        "navigationBarTitleText": "考研视界",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/schools/list",
+      "style": {
+        "navigationBarTitleText": "查院校",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/ranking/scores",
+      "style": {
+        "navigationBarTitleText": "分数排名",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/majors/list",
+      "style": {
+        "navigationBarTitleText": "查专业",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/school/detail",
+      "style": {
+        "navigationBarTitleText": "院校详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/school/subjects",
+      "style": {
+        "navigationBarTitleText": "开设学科",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/school/notice",
+      "style": {
+        "navigationBarTitleText": "院校公告",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/major/detail",
+      "style": {
+        "navigationBarTitleText": "专业考情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/major/school-detail",
+      "style": {
+        "navigationBarTitleText": "院校专业详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/adjustment/index",
+      "style": {
+        "navigationBarTitleText": "考研调剂",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/ai/index",
+      "style": {
+        "navigationBarTitleText": "AI择校",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/ai/chat",
+      "style": {
+        "navigationBarTitleText": "RAG咨询",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/report/index",
+      "style": {
+        "navigationBarTitleText": "择校报告",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/favorites/index",
+      "style": {
+        "navigationBarTitleText": "我的收藏",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/compare/index",
+      "style": {
+        "navigationBarTitleText": "收藏对比",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/index",
+      "style": {
+        "navigationBarTitleText": "我的",
+        "navigationStyle": "custom"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "考研视界",
+    "navigationBarBackgroundColor": "#FFFFFF",
+    "backgroundColor": "#F5F6F8"
+  },
+  "tabBar": {
+    "color": "#6B7280",
+    "selectedColor": "#19A7A8",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "考研择校"
+      },
+      {
+        "pagePath": "pages/adjustment/index",
+        "text": "考研调剂"
+      },
+      {
+        "pagePath": "pages/mine/index",
+        "text": "我的"
+      }
+    ]
+  },
+  "uniIdRouter": {}
+}

@@ -1,0 +1,497 @@
+<template>
+  <scroll-view class="page" scroll-y="true">
+    <view class="top">
+      <text class="back" @click="back">‹</text>
+      <text class="title">收藏对比</text>
+    </view>
+
+    <view v-if="comparedSchools.length < 2" class="empty-card">
+      <text class="empty-title">收藏院校不足</text>
+      <text class="empty-sub">至少收藏 2 所院校后，才能进行横向对比。</text>
+      <view class="actions">
+        <button class="ghost" @click="openFavorites">我的收藏</button>
+        <button class="primary" @click="openSchools">去查院校</button>
+      </view>
+    </view>
+
+    <view v-else class="card">
+      <view class="card-head">
+        <view>
+          <text class="block-title">院校横向对比</text>
+          <text class="sub">已选择 {{ comparedSchools.length }} 所院校对比</text>
+        </view>
+        <text class="link" @click="openFavorites">管理收藏</text>
+      </view>
+
+      <scroll-view scroll-x="true" class="table-scroll">
+        <view class="table">
+          <view class="compare-head">
+            <text class="dimension">维度</text>
+            <text v-for="s in comparedSchools" :key="favoriteId(s)" class="school-cell">{{ textOrDash(s.schoolName) }}</text>
+          </view>
+          <view class="compare-row">
+            <text class="dimension">地区</text>
+            <text v-for="s in comparedSchools" :key="favoriteId(s)" class="school-cell">{{ textOrDash(s.region) }}</text>
+          </view>
+          <view class="compare-row">
+            <text class="dimension">层次</text>
+            <text v-for="s in comparedSchools" :key="favoriteId(s)" class="school-cell">{{ textOrDash(s.schoolType) }}</text>
+          </view>
+          <view class="compare-row">
+            <text class="dimension">招生专业</text>
+            <text v-for="s in comparedSchools" :key="favoriteId(s)" class="school-cell">{{ numberText(s.majorCount) }}</text>
+          </view>
+          <view class="compare-row">
+            <text class="dimension">招生人数</text>
+            <text v-for="s in comparedSchools" :key="favoriteId(s)" class="school-cell">{{ numberText(s.enrollCount) }}</text>
+          </view>
+        </view>
+      </scroll-view>
+
+      <view class="school-actions">
+        <button v-for="s in comparedSchools" :key="favoriteId(s)" class="detail-btn" @click="openDetail(s)">{{ shortName(s.schoolName) }}</button>
+      </view>
+    </view>
+
+    <view v-if="comparedSchools.length >= 2" class="major-card">
+      <view class="card-head">
+        <view>
+          <text class="block-title">指定专业对比</text>
+          <text class="sub">输入专业名称或代码，对已选院校逐校匹配</text>
+        </view>
+      </view>
+      <view class="major-search">
+        <input class="major-input" v-model="majorKeyword" placeholder="如：计算机、0854、会计" confirm-type="search" @confirm="loadMajorCompare" />
+        <button class="major-btn" @click="loadMajorCompare">{{ majorLoading ? '查询中' : '对比' }}</button>
+      </view>
+
+      <scroll-view v-if="majorSearched && majorRows.length > 0" scroll-x="true" class="major-result">
+        <view class="major-table">
+          <view class="major-head">
+            <text class="major-school">院校</text>
+            <text class="major-info">匹配专业</text>
+            <text class="major-score">复试线</text>
+            <text class="major-score">均分</text>
+            <text class="major-score">最高分</text>
+            <text class="major-score">最低分</text>
+            <text class="major-score">招生人数</text>
+          </view>
+          <view v-for="row in majorRows" :key="row.schoolId" class="major-row">
+            <text class="major-school">{{ row.schoolName }}</text>
+            <view class="major-info">
+              <text :class="row.found ? 'match-title' : 'match-title empty'">{{ row.majorTitle }}</text>
+              <text class="match-meta">{{ row.matchMeta }}</text>
+            </view>
+            <text class="major-score strong">{{ row.scoreLineText }}</text>
+            <text class="major-score">{{ row.avgScoreText }}</text>
+            <text class="major-score">{{ row.maxScoreText }}</text>
+            <text class="major-score">{{ row.minScoreText }}</text>
+            <text class="major-score strong">{{ row.enrollmentText }}</text>
+          </view>
+        </view>
+      </scroll-view>
+
+      <text v-if="majorSearched && majorRows.length == 0" class="major-empty">暂无匹配结果</text>
+    </view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+import { getExamInfo, getSchoolMajors, go } from '../../utils/api.uts'
+import { getFavoriteSchools } from '../../utils/favorites.uts'
+
+const schools = ref([] as any[])
+const comparedSchools = ref([] as any[])
+const majorKeyword = ref('')
+const majorRows = ref([] as any[])
+const majorLoading = ref(false)
+const majorSearched = ref(false)
+let requestedIds = [] as string[]
+let majorLoadToken = 0
+
+onLoad((query: any) => {
+  if (query != null && query.ids != null) requestedIds = parseIds(String(query.ids))
+  loadFavorites()
+})
+
+onShow(() => {
+  loadFavorites()
+})
+
+function loadFavorites() {
+  schools.value = getFavoriteSchools()
+  const list = [] as any[]
+  if (requestedIds.length > 0) {
+    for (let i = 0; i < requestedIds.length && i < 3; i++) {
+      const item = findFavoriteById(requestedIds[i])
+      if (item != null) list.push(item)
+    }
+  } else {
+    for (let i = 0; i < schools.value.length && i < 3; i++) {
+      list.push(schools.value[i])
+    }
+  }
+  comparedSchools.value = list
+  resetMajorCompare()
+}
+
+function parseIds(value: string): string[] {
+  const result = [] as string[]
+  if (value == '') return result
+  const parts = value.split(',')
+  for (let i = 0; i < parts.length; i++) {
+    const id = parts[i]
+    if (id != '' && !hasString(result, id)) result.push(id)
+  }
+  return result
+}
+
+function hasString(values: string[], value: string): boolean {
+  for (let i = 0; i < values.length; i++) {
+    if (values[i] == value) return true
+  }
+  return false
+}
+
+function findFavoriteById(id: string): any {
+  for (let i = 0; i < schools.value.length; i++) {
+    const item = schools.value[i]
+    if (favoriteId(item) == id) return item
+  }
+  return null
+}
+
+function favoriteId(item: any): string {
+  if (item == null) return ''
+  if (item.schoolId != null) return String(item.schoolId)
+  if (item.id != null) return String(item.id)
+  return ''
+}
+
+function textOrDash(value: any): string {
+  if (value == null || String(value) == '') return '--'
+  return String(value)
+}
+
+function numberText(value: any): string {
+  if (value == null || String(value) == '') return '--'
+  return String(value)
+}
+
+function resetMajorCompare() {
+  majorRows.value = [] as any[]
+  majorLoading.value = false
+  majorSearched.value = false
+}
+
+function loadMajorCompare() {
+  const keyword = trimText(majorKeyword.value)
+  if (keyword == '') {
+    uni.showToast({ title: '请输入专业名称或代码', icon: 'none' })
+    return
+  }
+  if (comparedSchools.value.length < 2) {
+    uni.showToast({ title: '至少选择 2 所院校', icon: 'none' })
+    return
+  }
+  majorLoadToken = majorLoadToken + 1
+  const token = majorLoadToken
+  majorLoading.value = true
+  majorSearched.value = true
+  const rows = [] as any[]
+  for (let i = 0; i < comparedSchools.value.length; i++) {
+    rows.push(emptyMajorRow(comparedSchools.value[i]))
+  }
+  majorRows.value = rows
+  let pending = comparedSchools.value.length
+  for (let i = 0; i < comparedSchools.value.length; i++) {
+    const school = comparedSchools.value[i]
+    const schoolId = favoriteId(school)
+    if (schoolId == '') {
+      updateMajorRow(i, emptyMajorRow(school))
+      pending = pending - 1
+      if (pending <= 0) majorLoading.value = false
+      continue
+    }
+    getSchoolMajors(schoolId, (data: any) => {
+      if (token != majorLoadToken) return
+      const row = buildMajorRow(school, normalizeMajorList(data), keyword)
+      updateMajorRow(i, row)
+      if (!row.found || row.majorId == '') {
+        pending = pending - 1
+        if (pending <= 0) majorLoading.value = false
+        return
+      }
+      getExamInfo(row.majorId, (exam: any) => {
+        if (token != majorLoadToken) return
+        updateMajorRow(i, enrichMajorRow(row, exam))
+        pending = pending - 1
+        if (pending <= 0) majorLoading.value = false
+      })
+    })
+  }
+}
+
+function updateMajorRow(index: number, row: any) {
+  const next = [] as any[]
+  for (let i = 0; i < majorRows.value.length; i++) {
+    if (i == index) next.push(row)
+    else next.push(majorRows.value[i])
+  }
+  majorRows.value = next
+}
+
+function normalizeMajorList(data: any): any[] {
+  if (data == null) return [] as any[]
+  if (data.records != null) return data.records as any[]
+  return data as any[]
+}
+
+function buildMajorRow(school: any, majors: any[], keyword: string): any {
+  const matched = [] as any[]
+  for (let i = 0; i < majors.length; i++) {
+    const item = majors[i] as any
+    if (matchesMajor(item, keyword)) matched.push(item)
+  }
+  if (matched.length == 0) return emptyMajorRow(school)
+  const first = matched[0] as any
+  return {
+    schoolId: favoriteId(school),
+    schoolName: textOrDash(school.schoolName),
+    found: true,
+    majorId: first.id == null ? '' : String(first.id),
+    majorTitle: majorTitle(first),
+    matchMeta: majorMeta(first, matched.length),
+    scoreLineText: scoreLineFromMajor(first),
+    avgScoreText: '--',
+    maxScoreText: '--',
+    minScoreText: '--',
+    enrollmentText: enrollmentText(first)
+  }
+}
+
+function emptyMajorRow(school: any): any {
+  return {
+    schoolId: favoriteId(school),
+    schoolName: textOrDash(school.schoolName),
+    found: false,
+    majorId: '',
+    majorTitle: '未匹配到该专业',
+    matchMeta: '可尝试输入专业代码或更短关键词',
+    scoreLineText: '--',
+    avgScoreText: '--',
+    maxScoreText: '--',
+    minScoreText: '--',
+    enrollmentText: '--'
+  }
+}
+
+function enrichMajorRow(row: any, exam: any): any {
+  return {
+    schoolId: row.schoolId,
+    schoolName: row.schoolName,
+    found: row.found,
+    majorId: row.majorId,
+    majorTitle: row.majorTitle,
+    matchMeta: row.matchMeta,
+    scoreLineText: scoreLineFromExam(exam, row.scoreLineText),
+    avgScoreText: firstChoiceAvgText(exam),
+    maxScoreText: firstChoiceMaxText(exam),
+    minScoreText: firstChoiceMinText(exam),
+    enrollmentText: enrollmentTextFromExam(exam, row.enrollmentText)
+  }
+}
+
+function enrollmentText(item: any): string {
+  if (item == null) return '--'
+  if (item.enrollmentNum != null && String(item.enrollmentNum) != '') return String(item.enrollmentNum)
+  if (item.catalogEnrollmentNum != null && String(item.catalogEnrollmentNum) != '') return String(item.catalogEnrollmentNum)
+  if (item.currentPlan != null) {
+    const plan = item.currentPlan as any
+    if (plan.planTotal != null && String(plan.planTotal) != '') return String(plan.planTotal)
+    if (plan.enrollmentNum != null && String(plan.enrollmentNum) != '') return String(plan.enrollmentNum)
+    if (plan.plannedEnrollment != null && String(plan.plannedEnrollment) != '') return String(plan.plannedEnrollment)
+    if (plan.totalCount != null && String(plan.totalCount) != '') return String(plan.totalCount)
+  }
+  return '--'
+}
+
+function enrollmentTextFromExam(exam: any, fallback: any): string {
+  if (exam != null && exam.currentPlan != null) {
+    const plan = exam.currentPlan as any
+    if (plan.planTotal != null && String(plan.planTotal) != '') return String(plan.planTotal)
+    if (plan.enrollmentNum != null && String(plan.enrollmentNum) != '') return String(plan.enrollmentNum)
+    if (plan.plannedEnrollment != null && String(plan.plannedEnrollment) != '') return String(plan.plannedEnrollment)
+    if (plan.totalCount != null && String(plan.totalCount) != '') return String(plan.totalCount)
+  }
+  if (exam != null && exam.enrollmentPlans != null) {
+    const plans = exam.enrollmentPlans as any[]
+    if (plans.length > 0) {
+      const plan = plans[0] as any
+      if (plan.planTotal != null && String(plan.planTotal) != '') return String(plan.planTotal)
+      if (plan.enrollmentNum != null && String(plan.enrollmentNum) != '') return String(plan.enrollmentNum)
+      if (plan.plannedEnrollment != null && String(plan.plannedEnrollment) != '') return String(plan.plannedEnrollment)
+      if (plan.totalCount != null && String(plan.totalCount) != '') return String(plan.totalCount)
+    }
+  }
+  return textOrDash(fallback)
+}
+
+function scoreLineFromMajor(item: any): string {
+  const line = currentScoreLineFromMajor(item)
+  if (line == null) return '--'
+  return scoreValueText(line.totalScore)
+}
+
+function currentScoreLineFromMajor(item: any): any {
+  if (item == null) return null
+  if (item.scoreLine != null) return item.scoreLine
+  if (item.scoreLines != null) {
+    const lines = item.scoreLines as any[]
+    if (lines.length > 0) return lines[0]
+  }
+  if (item.directions != null) {
+    const directions = item.directions as any[]
+    for (let i = 0; i < directions.length; i++) {
+      const direction = directions[i] as any
+      if (direction.scoreLine != null) return direction.scoreLine
+      if (direction.scoreLines != null) {
+        const directionLines = direction.scoreLines as any[]
+        if (directionLines.length > 0) return directionLines[0]
+      }
+    }
+  }
+  return null
+}
+
+function scoreLineFromExam(exam: any, fallback: any): string {
+  if (exam != null && exam.scoreLine != null) {
+    const line = exam.scoreLine as any
+    const text = scoreValueText(line.totalScore)
+    if (text != '--') return text
+  }
+  return textOrDash(fallback)
+}
+
+function firstChoiceAvgText(exam: any): string {
+  if (exam == null || exam.firstChoice == null) return '--'
+  const first = exam.firstChoice as any
+  return scoreValueText(first.avgScore)
+}
+
+function firstChoiceMaxText(exam: any): string {
+  if (exam == null || exam.firstChoice == null) return '--'
+  const first = exam.firstChoice as any
+  return scoreValueText(first.maxScore)
+}
+
+function firstChoiceMinText(exam: any): string {
+  if (exam == null || exam.firstChoice == null) return '--'
+  const first = exam.firstChoice as any
+  return scoreValueText(first.minScore)
+}
+
+function scoreValueText(value: any): string {
+  if (value == null || String(value) == '') return '--'
+  const score = Number(value)
+  if (score <= 0) return '--'
+  return String(value)
+}
+
+function matchesMajor(item: any, keyword: string): boolean {
+  const code = item == null || item.majorCode == null ? '' : String(item.majorCode)
+  const name = item == null || item.majorName == null ? '' : String(item.majorName)
+  const college = item == null || item.collegeName == null ? '' : String(item.collegeName)
+  return code.indexOf(keyword) >= 0 || name.indexOf(keyword) >= 0 || college.indexOf(keyword) >= 0
+}
+
+function majorTitle(item: any): string {
+  const code = item == null || item.majorCode == null ? '' : String(item.majorCode)
+  const name = item == null || item.majorName == null ? '' : String(item.majorName)
+  if (code != '' && name != '') return code + '-' + name
+  if (name != '') return name
+  if (code != '') return code
+  return '--'
+}
+
+function majorMeta(item: any, count: number): string {
+  const college = item == null || item.collegeName == null || String(item.collegeName) == '' ? '招生学院' : String(item.collegeName)
+  const study = item == null || item.studyType == null || String(item.studyType) == '' ? '学习方式未维护' : String(item.studyType)
+  const suffix = count > 1 ? ' · 另有' + String(count - 1) + '个匹配' : ''
+  return college + ' · ' + study + suffix
+}
+
+function trimText(value: any): string {
+  if (value == null) return ''
+  return String(value).trim()
+}
+
+function shortName(value: any): string {
+  const text = textOrDash(value)
+  if (text.length <= 6) return text
+  return text.substring(0, 6)
+}
+
+function openDetail(item: any) {
+  const id = favoriteId(item)
+  if (id == '') return
+  go('/pages/school/detail?id=' + id)
+}
+
+function openFavorites() {
+  go('/pages/favorites/index')
+}
+
+function openSchools() {
+  go('/pages/schools/list')
+}
+
+function back() {
+  uni.navigateBack()
+}
+</script>
+
+<style>
+.page{background:#f5f6f8;min-height:100%;padding:44px 14px 24px;box-sizing:border-box;}
+.top{display:flex;flex-direction:row;align-items:center;margin-bottom:14px;}
+.back{display:block;font-size:40px;line-height:42px;color:#555;width:38px;text-align:left;}
+.title{font-size:22px;font-weight:900;color:#172033;}
+.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;box-sizing:border-box;}
+.major-card{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;box-sizing:border-box;}
+.card-head{display:flex;flex-direction:row;align-items:flex-start;justify-content:space-between;margin-bottom:12px;}
+.block-title{display:block;font-size:18px;font-weight:900;color:#172033;}
+.sub{display:block;font-size:12px;color:#8a929e;margin-top:5px;}
+.link{font-size:13px;color:#ff6a1a;font-weight:800;padding-top:3px;}
+.table-scroll{width:100%;border-radius:10px;border:1px solid #edf0f3;box-sizing:border-box;}
+.table{width:620px;background:#fff;}
+.compare-head,.compare-row{display:flex;flex-direction:row;border-bottom:1px solid #edf0f3;min-height:52px;font-size:13px;color:#606975;}
+.compare-head{font-weight:900;color:#222;background:#fafafa;}
+.compare-row:last-child{border-bottom:0;}
+.dimension{width:110px;box-sizing:border-box;padding:15px 10px;color:#999;}
+.school-cell{width:170px;box-sizing:border-box;padding:15px 10px;color:#30343b;}
+.school-actions{display:flex;flex-direction:row;justify-content:space-between;margin-top:14px;}
+.detail-btn{width:31%;height:38px;line-height:38px;border-radius:9px;background:#fff7ef;color:#ff6a1a;font-size:12px;font-weight:800;margin:0;}
+.major-search{display:flex;flex-direction:row;align-items:center;background:#f8fafc;border-radius:10px;padding:8px;box-sizing:border-box;margin-top:6px;}
+.major-input{flex:1;height:38px;color:#172033;font-size:14px;padding:0 8px;box-sizing:border-box;}
+.major-btn{width:74px;height:38px;line-height:38px;border-radius:8px;background:#ff6a1a;color:#fff;font-size:13px;font-weight:800;margin:0;padding:0;}
+.major-result{width:100%;margin-top:14px;border:1px solid #edf0f3;border-radius:10px;box-sizing:border-box;}
+.major-table{width:860px;background:#fff;}
+.major-head,.major-row{display:flex;flex-direction:row;align-items:center;border-bottom:1px solid #edf0f3;min-height:58px;}
+.major-head{background:#fafafa;color:#8a929e;font-size:12px;font-weight:800;}
+.major-row:last-child{border-bottom:0;}
+.major-school{width:94px;box-sizing:border-box;padding:10px 8px;color:#172033;font-size:13px;font-weight:800;}
+.major-info{width:250px;box-sizing:border-box;padding:10px 8px;}
+.match-title{display:block;color:#172033;font-size:14px;font-weight:900;line-height:20px;}
+.match-title.empty{color:#9aa1aa;font-weight:800;}
+.match-meta{display:block;color:#8a929e;font-size:12px;line-height:18px;margin-top:2px;}
+.major-score{width:86px;box-sizing:border-box;padding:10px 8px;color:#374151;font-size:13px;font-weight:800;text-align:center;}
+.major-score.strong{color:#ff6a1a;font-size:14px;font-weight:900;}
+.major-empty{display:block;color:#9aa1aa;font-size:13px;text-align:center;padding:18px 0 4px;}
+.empty-card{background:#fff;border-radius:14px;padding:28px 18px;box-sizing:border-box;text-align:center;}
+.empty-title{display:block;font-size:18px;font-weight:900;color:#172033;}
+.empty-sub{display:block;font-size:14px;color:#8a929e;line-height:24px;margin-top:10px;}
+.actions{display:flex;flex-direction:row;justify-content:space-between;margin-top:16px;}
+.ghost,.primary{width:48%;height:44px;border-radius:10px;font-weight:800;margin:0;}
+.ghost{background:#f7f8fa;color:#4b5563;}
+.primary{background:#ff6a1a;color:#fff;}
+</style>

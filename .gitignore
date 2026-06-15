@@ -1,0 +1,70 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE / editor
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.project
+.classpath
+.settings/
+.factorypath
+.apt_generated/
+.springBeans
+.sts4-cache/
+
+# Local assistant / tool state
+.claude/
+.codex/
+.agents/
+
+# Logs
+*.log
+*.err
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Office temporary files
+~$*
+**/~$*
+
+# Env / local secrets
+.env
+.env.*
+!.env.example
+*.local
+ExamScope-backend/src/main/resources/application.yml
+ExamScope-backend/src/main/resources/application-*.yml
+ExamScope-backend/src/main/resources/application-*.yaml
+ExamScope-backend/src/main/resources/application-*.properties
+!ExamScope-backend/src/main/resources/application-example.yml
+
+# Node / Vite
+node_modules/
+**/node_modules/
+ExamScope-admin/dist/
+ExamScope-admin/.vite/
+ExamScope-admin/.vite-temp/
+
+# uni-app / HBuilderX
+ExamScope-frontend/unpackage/
+ExamScope-frontend/.hbuilderx/
+
+# Maven / Java
+ExamScope-backend/target/
+**/target/
+.m2repo/
+
+# Local package/cache dirs
+.npm-cache/
+
+# Runtime uploaded files
+ExamScope-backend/uploads/
+
+# Keep dependency lock files tracked
+!ExamScope-admin/package-lock.json

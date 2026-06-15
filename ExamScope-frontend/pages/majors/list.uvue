@@ -1,0 +1,248 @@
+<template>
+  <view class="page">
+    <view class="top"><text class="back" @click="back">‹</text><input class="search" v-model="keyword" placeholder="请输入专业名称/代码" @input="applyFilter" /></view>
+    <view class="tabs"><text v-for="tab in degreeTabs" :key="tab" :class="degree == tab ? 'tab active' : 'tab'" @click="setDegree(tab)">{{ tab }}</text></view>
+    <view class="body">
+      <scroll-view class="left" scroll-y="true">
+        <text v-for="item in disciplines" :key="item.code" :class="discipline == item.code ? 'cat active' : 'cat'" @click="setDiscipline(item.code)">{{ item.code == '' ? item.label : '[' + item.code + ']' + item.label }}</text>
+      </scroll-view>
+      <scroll-view class="right" scroll-y="true">
+        <view v-if="discipline == ''" class="card-title"><text>热门专业</text><text class="pill">Top30专业</text></view>
+        <view v-if="discipline != ''" class="group-list">
+          <view v-for="group in currentGroups()" :key="group.code" class="major-group">
+            <view :class="selectedMajorGroup == group.code ? 'group-head active' : 'group-head'" @click="toggleMajorGroup(group.code)">
+              <text>[{{ group.shortCode }}]{{ group.name }}</text>
+              <text class="group-arrow">{{ selectedMajorGroup == group.code ? '▲' : '▼' }}</text>
+            </view>
+            <view v-if="selectedMajorGroup == group.code" class="group-panel">
+              <view v-for="major in groupMajors(group.code)" :key="major.id" class="major-card group-major-card" @click="openMajor(major)">
+                <text class="major-name">{{ major.majorCode }}-{{ major.majorName }}</text>
+                <view class="meta"><view><text class="label">学位类别</text><text class="value">{{ degreeName(major.majorCode) }}</text></view><view><text class="label">招生院校</text><text class="value">{{ major.schoolCount || 1 }}</text></view><view><text class="label">招生人数</text><text class="value">{{ major.enrollmentNum || 0 }}</text></view></view>
+              </view>
+              <text v-if="groupMajors(group.code).length == 0" class="empty">暂无匹配专业</text>
+            </view>
+          </view>
+        </view>
+        <view v-if="discipline == ''">
+          <view v-for="major in filtered" :key="major.id" class="major-card" @click="openMajor(major)">
+            <text class="major-name">{{ major.majorCode }}-{{ major.majorName }}</text>
+            <view class="meta"><view><text class="label">学位类别</text><text class="value">{{ degreeName(major.majorCode) }}</text></view><view><text class="label">招生院校</text><text class="value">{{ major.schoolCount || 1 }}</text></view><view><text class="label">招生人数</text><text class="value">{{ major.enrollmentNum || 0 }}</text></view></view>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+import { searchMajors, go } from '../../utils/api.uts'
+const degreeTabs = ['全部专业','学术型硕士','专业型硕士']
+const disciplines = [
+  { code:'', label:'热门专业' },{ code:'01', label:'哲学' },{ code:'02', label:'经济学' },{ code:'03', label:'法学' },{ code:'04', label:'教育学' },{ code:'05', label:'文学' },{ code:'07', label:'理学' },{ code:'08', label:'工学' },{ code:'09', label:'农学' },{ code:'10', label:'医学' },{ code:'12', label:'管理学' },{ code:'13', label:'艺术学' },{ code:'14', label:'交叉学科' }
+]
+const catalogGroups = [
+  { discipline:'01', code:'0101', shortCode:'01', name:'哲学', degree:'学术型硕士' },
+  { discipline:'02', code:'0201', shortCode:'01', name:'理论经济学', degree:'学术型硕士' },
+  { discipline:'02', code:'0202', shortCode:'02', name:'应用经济学', degree:'学术型硕士' },
+  { discipline:'02', code:'0251', shortCode:'51', name:'金融', degree:'专业型硕士' },
+  { discipline:'02', code:'0252', shortCode:'52', name:'应用统计', degree:'专业型硕士' },
+  { discipline:'02', code:'0253', shortCode:'53', name:'税务', degree:'专业型硕士' },
+  { discipline:'02', code:'0254', shortCode:'54', name:'国际商务', degree:'专业型硕士' },
+  { discipline:'02', code:'0255', shortCode:'55', name:'保险', degree:'专业型硕士' },
+  { discipline:'02', code:'0256', shortCode:'56', name:'资产评估', degree:'专业型硕士' },
+  { discipline:'03', code:'0301', shortCode:'01', name:'法学', degree:'学术型硕士' },
+  { discipline:'03', code:'0302', shortCode:'02', name:'政治学', degree:'学术型硕士' },
+  { discipline:'03', code:'0303', shortCode:'03', name:'社会学', degree:'学术型硕士' },
+  { discipline:'03', code:'0305', shortCode:'05', name:'马克思主义理论', degree:'学术型硕士' },
+  { discipline:'03', code:'0351', shortCode:'51', name:'法律', degree:'专业型硕士' },
+  { discipline:'03', code:'0352', shortCode:'52', name:'社会工作', degree:'专业型硕士' },
+  { discipline:'04', code:'0401', shortCode:'01', name:'教育学', degree:'学术型硕士' },
+  { discipline:'04', code:'0402', shortCode:'02', name:'心理学', degree:'学术型硕士' },
+  { discipline:'04', code:'0403', shortCode:'03', name:'体育学', degree:'学术型硕士' },
+  { discipline:'04', code:'0451', shortCode:'51', name:'教育', degree:'专业型硕士' },
+  { discipline:'04', code:'0452', shortCode:'52', name:'体育', degree:'专业型硕士' },
+  { discipline:'04', code:'0453', shortCode:'53', name:'国际中文教育', degree:'专业型硕士' },
+  { discipline:'04', code:'0454', shortCode:'54', name:'应用心理', degree:'专业型硕士' },
+  { discipline:'05', code:'0501', shortCode:'01', name:'中国语言文学', degree:'学术型硕士' },
+  { discipline:'05', code:'0502', shortCode:'02', name:'外国语言文学', degree:'学术型硕士' },
+  { discipline:'05', code:'0503', shortCode:'03', name:'新闻传播学', degree:'学术型硕士' },
+  { discipline:'05', code:'0551', shortCode:'51', name:'翻译', degree:'专业型硕士' },
+  { discipline:'05', code:'0552', shortCode:'52', name:'新闻与传播', degree:'专业型硕士' },
+  { discipline:'05', code:'0553', shortCode:'53', name:'出版', degree:'专业型硕士' },
+  { discipline:'07', code:'0701', shortCode:'01', name:'数学', degree:'学术型硕士' },
+  { discipline:'07', code:'0702', shortCode:'02', name:'物理学', degree:'学术型硕士' },
+  { discipline:'07', code:'0703', shortCode:'03', name:'化学', degree:'学术型硕士' },
+  { discipline:'07', code:'0705', shortCode:'05', name:'地理学', degree:'学术型硕士' },
+  { discipline:'07', code:'0710', shortCode:'10', name:'生物学', degree:'学术型硕士' },
+  { discipline:'07', code:'0714', shortCode:'14', name:'统计学', degree:'学术型硕士' },
+  { discipline:'08', code:'0801', shortCode:'01', name:'力学', degree:'学术型硕士' },
+  { discipline:'08', code:'0802', shortCode:'02', name:'机械工程', degree:'学术型硕士' },
+  { discipline:'08', code:'0803', shortCode:'03', name:'光学工程', degree:'学术型硕士' },
+  { discipline:'08', code:'0804', shortCode:'04', name:'仪器科学与技术', degree:'学术型硕士' },
+  { discipline:'08', code:'0805', shortCode:'05', name:'材料科学与工程', degree:'学术型硕士' },
+  { discipline:'08', code:'0807', shortCode:'07', name:'动力工程及工程热物理', degree:'学术型硕士' },
+  { discipline:'08', code:'0808', shortCode:'08', name:'电气工程', degree:'学术型硕士' },
+  { discipline:'08', code:'0809', shortCode:'09', name:'电子科学与技术', degree:'学术型硕士' },
+  { discipline:'08', code:'0810', shortCode:'10', name:'信息与通信工程', degree:'学术型硕士' },
+  { discipline:'08', code:'0811', shortCode:'11', name:'控制科学与工程', degree:'学术型硕士' },
+  { discipline:'08', code:'0812', shortCode:'12', name:'计算机科学与技术', degree:'学术型硕士' },
+  { discipline:'08', code:'0814', shortCode:'14', name:'土木工程', degree:'学术型硕士' },
+  { discipline:'08', code:'0817', shortCode:'17', name:'化学工程与技术', degree:'学术型硕士' },
+  { discipline:'08', code:'0830', shortCode:'30', name:'环境科学与工程', degree:'学术型硕士' },
+  { discipline:'08', code:'0835', shortCode:'35', name:'软件工程', degree:'学术型硕士' },
+  { discipline:'08', code:'0839', shortCode:'39', name:'网络空间安全', degree:'学术型硕士' },
+  { discipline:'08', code:'0854', shortCode:'54', name:'电子信息', degree:'专业型硕士' },
+  { discipline:'08', code:'0855', shortCode:'55', name:'机械', degree:'专业型硕士' },
+  { discipline:'08', code:'0856', shortCode:'56', name:'材料与化工', degree:'专业型硕士' },
+  { discipline:'08', code:'0857', shortCode:'57', name:'资源与环境', degree:'专业型硕士' },
+  { discipline:'08', code:'0858', shortCode:'58', name:'能源动力', degree:'专业型硕士' },
+  { discipline:'08', code:'0859', shortCode:'59', name:'土木水利', degree:'专业型硕士' },
+  { discipline:'08', code:'0860', shortCode:'60', name:'生物与医药', degree:'专业型硕士' },
+  { discipline:'08', code:'0861', shortCode:'61', name:'交通运输', degree:'专业型硕士' },
+  { discipline:'09', code:'0901', shortCode:'01', name:'作物学', degree:'学术型硕士' },
+  { discipline:'09', code:'0902', shortCode:'02', name:'园艺学', degree:'学术型硕士' },
+  { discipline:'09', code:'0905', shortCode:'05', name:'畜牧学', degree:'学术型硕士' },
+  { discipline:'09', code:'0951', shortCode:'51', name:'农业', degree:'专业型硕士' },
+  { discipline:'09', code:'0952', shortCode:'52', name:'兽医', degree:'专业型硕士' },
+  { discipline:'09', code:'0954', shortCode:'54', name:'林业', degree:'专业型硕士' },
+  { discipline:'10', code:'1001', shortCode:'01', name:'基础医学', degree:'学术型硕士' },
+  { discipline:'10', code:'1002', shortCode:'02', name:'临床医学', degree:'学术型硕士' },
+  { discipline:'10', code:'1007', shortCode:'07', name:'药学', degree:'学术型硕士' },
+  { discipline:'10', code:'1051', shortCode:'51', name:'临床医学', degree:'专业型硕士' },
+  { discipline:'10', code:'1053', shortCode:'53', name:'公共卫生', degree:'专业型硕士' },
+  { discipline:'10', code:'1055', shortCode:'55', name:'药学', degree:'专业型硕士' },
+  { discipline:'12', code:'1201', shortCode:'01', name:'管理科学与工程', degree:'学术型硕士' },
+  { discipline:'12', code:'1202', shortCode:'02', name:'工商管理学', degree:'学术型硕士' },
+  { discipline:'12', code:'1204', shortCode:'04', name:'公共管理学', degree:'学术型硕士' },
+  { discipline:'12', code:'1251', shortCode:'51', name:'工商管理', degree:'专业型硕士' },
+  { discipline:'12', code:'1252', shortCode:'52', name:'公共管理', degree:'专业型硕士' },
+  { discipline:'12', code:'1253', shortCode:'53', name:'会计', degree:'专业型硕士' },
+  { discipline:'13', code:'1301', shortCode:'01', name:'艺术学', degree:'学术型硕士' },
+  { discipline:'13', code:'1352', shortCode:'52', name:'音乐', degree:'专业型硕士' },
+  { discipline:'13', code:'1356', shortCode:'56', name:'美术与书法', degree:'专业型硕士' },
+  { discipline:'13', code:'1357', shortCode:'57', name:'设计', degree:'专业型硕士' },
+  { discipline:'14', code:'1401', shortCode:'01', name:'集成电路科学与工程', degree:'学术型硕士' },
+  { discipline:'14', code:'1402', shortCode:'02', name:'国家安全学', degree:'学术型硕士' }
+] as any[]
+const majors = ref([] as any[])
+const filtered = ref([] as any[])
+const keyword = ref('')
+const degree = ref('全部专业')
+const discipline = ref('')
+const selectedMajorGroup = ref('')
+onLoad(() => {
+  searchMajors((data:any)=>{
+    majors.value = latestYearMajors(normalizeRows(data))
+    filtered.value = majors.value
+  })
+})
+function normalizeRows(data:any): any[] {
+  if(data == null) return [] as any[]
+  if(data.records == null) return data as any[]
+  return data.records as any[]
+}
+function latestYearMajors(rows:any[]): any[] {
+  let latest = 0
+  for(let i=0;i<rows.length;i++){
+    const item = rows[i] as any
+    if(!hasOpenSchool(item)) continue
+    if(item.year != null && Number(item.year) > latest) latest = Number(item.year)
+  }
+  const result = [] as any[]
+  const exists:any = {}
+  for(let i=0;i<rows.length;i++){
+    const item = rows[i] as any
+    if(!hasOpenSchool(item)) continue
+    const year = item.year == null ? 0 : Number(item.year)
+    if(latest > 0 && year != latest) continue
+    const code = item.majorCode == null ? String(item.id) : String(item.majorCode)
+    if(exists[code] == null){
+      exists[code] = true
+      result.push(item)
+    }
+  }
+  return result
+}
+function hasOpenSchool(item:any): boolean {
+  if(item == null || item.schoolCount == null) return true
+  return Number(item.schoolCount) > 0
+}
+function setDegree(value:string){ degree.value = value; selectedMajorGroup.value = ''; applyFilter() }
+function setDiscipline(value:string){ discipline.value = value; selectedMajorGroup.value = ''; applyFilter() }
+function applyFilter(){
+  filtered.value = majors.value.filter((m:any)=>{
+    const code = m.majorCode == null ? '' : m.majorCode
+    const name = m.majorName == null ? '' : m.majorName
+    const okKw = keyword.value == '' || code.indexOf(keyword.value) >= 0 || name.indexOf(keyword.value) >= 0
+    const okDis = discipline.value == '' || code.indexOf(discipline.value) == 0
+    const type = degreeName(code)
+    const okDegree = degree.value == '全部专业' || type == degree.value
+    return okKw && okDis && okDegree
+  })
+}
+function currentGroups(): any[] {
+  const list = [] as any[]
+  for (let i = 0; i < catalogGroups.length; i++) {
+    const item = catalogGroups[i] as any
+    const okDiscipline = item.discipline == discipline.value
+    const okDegree = degree.value == '全部专业' || item.degree == degree.value
+    if (okDiscipline && okDegree) list.push(item)
+  }
+  return list
+}
+function toggleMajorGroup(code: string) {
+  selectedMajorGroup.value = selectedMajorGroup.value == code ? '' : code
+}
+function groupMajors(groupCode: string): any[] {
+  const list = [] as any[]
+  for (let i = 0; i < majors.value.length; i++) {
+    const major = majors.value[i] as any
+    const code = major.majorCode == null ? '' : major.majorCode
+    const name = major.majorName == null ? '' : major.majorName
+    const okGroup = code.indexOf(groupCode) == 0
+    const okKw = keyword.value == '' || code.indexOf(keyword.value) >= 0 || name.indexOf(keyword.value) >= 0
+    const type = degreeName(code)
+    const okDegree = degree.value == '全部专业' || type == degree.value
+    if (okGroup && okKw && okDegree) list.push(major)
+  }
+  return list
+}
+function degreeName(code:string):string{
+  const professional = ['0251','0252','0253','0254','0255','0256','0351','0352','0451','0452','0453','0454','0551','0552','0553','0853','0854','0855','0856','0857','0858','0859','0860','0861','0951','0952','0954','1051','1053','1055','1251','1252','1253','1352','1356','1357']
+  for (let i=0;i<professional.length;i++){ if(code.indexOf(professional[i]) == 0) return '专业型硕士' }
+  return '学术型硕士'
+}
+function openMajor(major:any){ go('/pages/major/detail?code=' + major.majorCode) }
+function back(){ uni.navigateBack() }
+</script>
+
+<style>
+.page{background:#fff;min-height:100%;padding-top:44px;}
+.top{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;padding:10px 14px;}
+.back{display:block;font-size:38px;line-height:42px;color:#555;width:34px;text-align:left;}
+.search{flex:1;height:42px;border:1px solid #e5e7eb;border-radius:12px;padding:0 14px;color:#222;}
+.tabs{display:flex;flex-direction:row;justify-content:space-around;height:58px;align-items:center;}
+.tab{width:33.333%;text-align:center;font-size:18px;color:#666;padding-bottom:8px;}
+.tab.active{font-weight:800;color:#222;border-bottom:4px solid #ff6a1a;}
+.body{display:flex;flex-direction:row;height:calc(100vh - 154px);background:#fff;}
+.left{width:124px;background:#f7f7f8;}
+.cat{display:block;padding:16px 8px;font-size:14px;color:#666;}
+.cat.active{color:#ff6a1a;background:#fff;border-left:3px solid #ff6a1a;font-weight:700;}
+.right{flex:1;background:#fff;padding:18px 12px;box-sizing:border-box;}
+.card-title{display:flex;flex-direction:row;justify-content:space-between;align-items:center;color:#ff6a1a;font-size:18px;font-weight:800;margin-bottom:14px;}
+.pill{font-size:13px;background:#fff6ee;padding:7px 10px;border-radius:7px;}
+.group-list{padding-bottom:16px;}
+.major-group{border-bottom:1px solid #f0f0f0;}
+.group-head{display:flex;flex-direction:row;justify-content:space-between;align-items:center;padding:15px 4px;color:#2f343a;font-size:17px;font-weight:700;}
+.group-head.active{color:#ff6a1a;}
+.group-arrow{font-size:12px;color:#a0a4aa;}
+.group-head.active .group-arrow{color:#ff6a1a;}
+.group-panel{background:#fff;padding:0 0 8px;}
+.empty{display:block;color:#a0a4aa;font-size:14px;padding:12px 4px 18px;}
+.major-card{padding:14px 0;border-bottom:1px solid #f0f0f0;}
+.group-major-card{padding:12px 4px 14px;margin-left:8px;border-bottom:1px solid #f4f4f4;}
+.major-name{font-size:18px;font-weight:800;color:#20242a;}
+.meta{display:flex;flex-direction:row;justify-content:space-between;background:#fafafa;border-radius:7px;margin-top:12px;padding:10px;}
+.label{display:block;color:#c1c4ca;font-size:12px;}
+.value{display:block;color:#222;font-weight:800;font-size:14px;margin-top:5px;}
+</style>

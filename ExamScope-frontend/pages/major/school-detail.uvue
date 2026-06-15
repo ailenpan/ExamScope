@@ -1,0 +1,699 @@
+<template>
+  <scroll-view class="page" scroll-y="true">
+    <view class="hero">
+      <view class="nav">
+        <text class="back" @click="back">‹</text>
+        <view class="school-pill" @click="openSchool">
+          <image class="school-logo" :src="logo"></image>
+          <text class="school-name">{{ profile.schoolName }}</text>
+          <text class="school-arrow">›</text>
+        </view>
+      </view>
+
+      <text class="major-title">{{ major.majorCode }}-{{ major.majorName }}</text>
+      <text class="major-meta">{{ degreeShort(major.majorCode) }} · {{ studyText() }} · 统考</text>
+
+      <view class="info-row">
+        <view class="info-card college">
+          <text class="info-value">{{ collegeText() }}</text>
+          <text class="info-label">所属学院</text>
+        </view>
+        <view class="info-card score">
+          <text class="info-value">{{ scoreLineText() }}</text>
+          <text class="info-label">分数线</text>
+        </view>
+        <view class="info-card enroll">
+          <text class="info-value">{{ enrollText() }}</text>
+          <text class="info-label">招生人数</text>
+        </view>
+      </view>
+    </view>
+
+    <scroll-view scroll-x="true" class="tabs">
+      <view class="tab-row">
+        <view v-for="tab in tabs" :key="tab" :class="active == tab ? 'tab active' : 'tab'" @click="active = tab">
+          <text class="tab-text">{{ tab }}</text>
+          <view v-if="active == tab" class="tab-line"></view>
+        </view>
+      </view>
+    </scroll-view>
+
+    <view v-if="active == '招生计划'" class="content">
+      <scroll-view v-if="directions().length > 1" scroll-x="true" class="direction-tabs">
+        <view class="direction-tab-row">
+          <text
+            v-for="item in directions()"
+            :key="item.id"
+            :class="isDirectionSelected(item) ? 'direction-chip active' : 'direction-chip'"
+            @click="chooseDirection(item)"
+          >{{ item.researchDir == null || item.researchDir == '' ? '不区分研究方向' : item.researchDir }}</text>
+        </view>
+      </scroll-view>
+      <view class="year-row">
+        <text v-for="year in planYears()" :key="year" :class="isPlanYearSelected(year) ? 'year active' : 'year muted'" @click="choosePlanYear(year)">{{ year }}</text>
+      </view>
+      <view class="plan-card">
+        <text class="direction">({{ directionCodeText() }}) {{ researchDirectionText() }}</text>
+        <view class="subject-block">
+          <text class="subject-label">初试科目：</text>
+          <view class="subject-list">
+            <text class="subject">①{{ textOrDash(major.politics) }}</text>
+            <text class="subject">②{{ textOrDash(major.foreignLang) }}</text>
+            <text class="subject">③{{ textOrDash(major.majorSubject1) }}</text>
+            <text class="subject">④{{ textOrDash(major.majorSubject2) }}</text>
+          </view>
+        </view>
+        <text class="enroll-line">招生人数：<text class="strong">{{ enrollText() }}</text>{{ enrollUnit() }}</text>
+        <view class="note-box">
+          <text class="note">{{ planNote() }}</text>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="active == '复试分析'" class="content">
+      <view class="metric-card">
+        <text class="section-title">复试情况</text>
+        <view class="metric-grid">
+          <view class="metric"><text class="metric-value">{{ retestPeopleText() }}</text><text class="metric-label">复试人数</text></view>
+          <view class="metric"><text class="metric-value">{{ retestMaxText() }}</text><text class="metric-label">最高分</text></view>
+          <view class="metric"><text class="metric-value">{{ retestMinText() }}</text><text class="metric-label">最低分</text></view>
+        </view>
+        <text class="analysis-text">{{ retestRemarkText() }}</text>
+      </view>
+      <view class="sample-card">
+        <text class="section-title">复试名单</text>
+        <view v-for="row in retestPreviewRows()" :key="row.candidateNo" class="sample-row">
+          <text class="sample-name">{{ row.candidateName }} · {{ row.candidateNo }}</text>
+          <text class="sample-score">{{ row.preliminaryScore }}</text>
+        </view>
+        <text v-if="retestRows().length == 0" class="empty">暂无复试名单</text>
+        <text v-if="retestRows().length > 10" class="view-all" @click="openListPopup('retest')">查看全部</text>
+      </view>
+    </view>
+
+    <view v-if="active == '录取分析'" class="content">
+      <view class="metric-card">
+        <text class="section-title">录取统计</text>
+        <view class="metric-grid">
+          <view class="metric"><text class="metric-value">{{ admissionCountText() }}</text><text class="metric-label">录取人数</text></view>
+          <view class="metric"><text class="metric-value">{{ firstChoiceMinText() }}</text><text class="metric-label">最低分</text></view>
+          <view class="metric"><text class="metric-value">{{ firstChoiceAvgText() }}</text><text class="metric-label">平均分</text></view>
+        </view>
+        <text class="analysis-text">{{ firstChoiceRemarkText() }}</text>
+      </view>
+      <view class="sample-card">
+        <text class="section-title">录取名单</text>
+        <view v-for="row in admissionPreviewRows()" :key="row.candidateNo" class="sample-row">
+          <text class="sample-name">{{ row.candidateName }} · {{ row.candidateNo }}</text>
+          <text class="sample-score">{{ row.preliminaryScore }}</text>
+        </view>
+        <text v-if="admissionRows().length == 0" class="empty">暂无录取名单</text>
+        <text v-if="admissionRows().length > 10" class="view-all" @click="openListPopup('admission')">查看全部</text>
+      </view>
+    </view>
+
+    <view v-if="active == '参考书目'" class="content">
+      <view class="plain-card">
+        <text class="section-title">参考书目</text>
+        <text class="plain-text">{{ referenceText() }}</text>
+      </view>
+    </view>
+
+    <view class="bottom-tip"><text class="line"></text><text>已经到底了</text><text class="line"></text></view>
+  </scroll-view>
+
+  <view v-if="listPopupVisible" class="popup-mask" @click="closeListPopup">
+    <view class="popup-panel" @click.stop>
+      <view class="popup-header">
+        <text class="popup-title">{{ listPopupTitle() }}</text>
+        <text class="popup-close" @click="closeListPopup">×</text>
+      </view>
+      <scroll-view scroll-y="true" class="popup-list">
+        <view v-for="row in popupRows()" :key="row.candidateNo + '-' + row.candidateName + '-' + row.preliminaryScore" class="popup-row">
+          <view class="popup-top">
+            <view class="popup-main">
+              <text class="popup-name">{{ textOrDash(row.candidateName) }}</text>
+              <text class="popup-no">{{ textOrDash(row.candidateNo) }}</text>
+            </view>
+            <text class="popup-score">{{ textOrDash(row.preliminaryScore) }}</text>
+          </view>
+          <view class="popup-fields">
+            <view v-if="listPopupType == 'retest'" class="popup-field"><text class="field-label">政治/管综</text><text class="field-value">{{ textOrDash(row.politicsMgt) }}</text></view>
+            <view v-if="listPopupType == 'retest'" class="popup-field"><text class="field-label">外语</text><text class="field-value">{{ textOrDash(row.foreignLang) }}</text></view>
+            <view v-if="listPopupType == 'retest'" class="popup-field"><text class="field-label">专业课一</text><text class="field-value">{{ textOrDash(row.majorSubject1) }}</text></view>
+            <view v-if="listPopupType == 'retest'" class="popup-field"><text class="field-label">专业课二</text><text class="field-value">{{ textOrDash(row.majorSubject2) }}</text></view>
+            <view v-if="listPopupType == 'admission'" class="popup-field"><text class="field-label">考生类别</text><text class="field-value">{{ textOrDash(row.candidateType) }}</text></view>
+            <view class="popup-field"><text class="field-label">专项计划</text><text class="field-value">{{ textOrDash(row.specialPlan) }}</text></view>
+            <view class="popup-field wide"><text class="field-label">备注</text><text class="field-value">{{ textOrDash(row.remarks) }}</text></view>
+          </view>
+        </view>
+        <text v-if="popupRows().length == 0" class="empty">暂无名单</text>
+      </scroll-view>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+import { assetUrl, getProfile, getSchoolMajors, getExamInfoByDirection, go } from '../../utils/api.uts'
+
+const tabs = ['招生计划','复试分析','录取分析','参考书目']
+const active = ref('招生计划')
+const profile = ref(emptyProfile() as any)
+const major = ref(emptyMajor() as any)
+const exam = ref(emptyExam() as any)
+const allMajors = ref([] as any[])
+const logo = ref('/static/logo.png')
+const selectedPlanYear = ref('')
+const selectedDirectionId = ref('')
+const listPopupVisible = ref(false)
+const listPopupType = ref('')
+let majorId = '101'
+let schoolId = '1'
+
+function emptyProfile(): any {
+  return { schoolName: '', profile: { logoUrl: '/static/logo.png' } }
+}
+
+function emptyMajor(): any {
+  return { id: 0, schoolId: 0, year: 2026, majorCode: '', majorName: '', studyType: '', enrollmentNum: 0, directionCode: '00', directionEnrollmentNum: null }
+}
+
+function emptyExam(): any {
+  return { direction: {}, firstChoice: {}, adjustment: {}, retest: {}, currentPlan: {}, enrollmentPlans: [] as any[], scoreLine: {}, scoreLines: [] as any[], admissionSamples: [] as any[], retestSamples: [] as any[] }
+}
+
+onLoad((query:any)=>{
+  if(query != null){
+    if(query.id != null) majorId = query.id
+    if(query.schoolId != null) schoolId = query.schoolId
+  }
+  load()
+})
+
+function load(){
+  getProfile(schoolId,(data:any)=>{
+    profile.value = data
+    if(data.profile != null && data.profile.logoUrl != null && data.profile.logoUrl != '') logo.value = assetUrl(data.profile.logoUrl)
+  })
+  getSchoolMajors(schoolId,(list:any)=>{
+    const rows = normalizeList(list)
+    allMajors.value = rows
+    for(let i=0;i<rows.length;i++){
+      if(String(rows[i].id) == majorId) major.value = rows[i]
+    }
+    ensureSelectedDirection()
+    if(selectedPlanYear.value == '') selectedPlanYear.value = defaultPlanYear()
+    loadExam()
+  })
+}
+
+function loadExam(){
+  getExamInfoByDirection(majorId, selectedDirectionId.value,(data:any)=>{
+    exam.value = data
+    if(selectedPlanYear.value == '' && defaultPlan() != null) selectedPlanYear.value = defaultPlanYear()
+  })
+}
+
+function normalizeList(data:any): any[] {
+  if(data == null) return [] as any[]
+  if(data.records == null) return data as any[]
+  return data.records as any[]
+}
+
+function degreeShort(code:string): string {
+  const value = code == null ? '' : code
+  const professional = ['0151','0251','0252','0253','0254','0255','0256','0351','0352','0451','0452','0453','0454','0551','0552','0553','0853','0854','0855','0856','0857','0858','0859','0860','0861','0951','0952','0954','1051','1053','1055','1251','1252','1253','1352','1356','1357']
+  for(let i=0;i<professional.length;i++){
+    if(value.indexOf(professional[i]) == 0) return '专硕'
+  }
+  return '学硕'
+}
+
+function studyText(): string {
+  const plan = selectedPlan()
+  if(plan != null && plan.studyType != null && plan.studyType != '') return String(plan.studyType)
+  if(major.value.studyType == null || major.value.studyType == '') return '学习方式'
+  return major.value.studyType
+}
+
+function collegeText(): string {
+  const item = major.value
+  if(item.collegeName != null && item.collegeName != '') return item.collegeName
+  if(item.deptName != null && item.deptName != '') return item.deptName
+  if(item.departmentName != null && item.departmentName != '') return item.departmentName
+  return '招生学院'
+}
+
+function enrollText(): string {
+  const plan = selectedPlan()
+  if(plan != null && plan.planTotal != null) return String(plan.planTotal)
+  if(selectedDirectionId.value != '') {
+    if(major.value.directionEnrollmentNum == null || major.value.directionEnrollmentNum == '') return '不确定'
+    return String(major.value.directionEnrollmentNum)
+  }
+  if(major.value.enrollmentNum == null) return '--'
+  return String(major.value.enrollmentNum)
+}
+
+function enrollUnit(): string {
+  const value = enrollText()
+  if(value == '--' || value == '不确定') return ''
+  return '人'
+}
+
+function textOrDash(value:any): string {
+  if(value == null || value == '') return '--'
+  return String(value)
+}
+
+function yearText(): string {
+  if(major.value.year == null) return '2026'
+  return String(major.value.year)
+}
+
+function prevYearText(): string {
+  if(major.value.year == null) return '2025'
+  return String(Number(major.value.year) - 1)
+}
+
+function planYears(): string[] {
+  const result = [] as string[]
+  const variants = majorYearVariants()
+  for(let i=0;i<variants.length;i++){
+    const item = variants[i] as any
+    if(item.year != null && !hasText(result, String(item.year))) result.push(String(item.year))
+  }
+  const rows = enrollmentPlans()
+  for(let i=0;i<rows.length;i++){
+    const item = rows[i] as any
+    if(item.year != null && !hasText(result, String(item.year))) result.push(String(item.year))
+  }
+  const current = defaultPlan()
+  if(current != null && current.year != null && !hasText(result, String(current.year))) result.push(String(current.year))
+  if(result.length == 0) {
+    result.push(yearText())
+    result.push(prevYearText())
+  }
+  result.sort((a:string,b:string)=>Number(b)-Number(a))
+  return result
+}
+
+function hasText(values:string[], value:string): boolean {
+  for(let i=0;i<values.length;i++){
+    if(values[i] == value) return true
+  }
+  return false
+}
+
+function enrollmentPlans(): any[] {
+  if(exam.value != null && exam.value.enrollmentPlans != null) return exam.value.enrollmentPlans as any[]
+  return [] as any[]
+}
+
+function defaultPlan(): any {
+  if(exam.value != null && exam.value.currentPlan != null && exam.value.currentPlan.id != null) return exam.value.currentPlan
+  if(major.value != null && major.value.currentPlan != null && major.value.currentPlan.id != null) return major.value.currentPlan
+  const rows = enrollmentPlans()
+  if(rows.length > 0) return rows[0]
+  return null
+}
+
+function defaultPlanYear(): string {
+  const plan = defaultPlan()
+  if(plan != null && plan.year != null) return String(plan.year)
+  return yearText()
+}
+
+function selectedPlan(): any {
+  const rows = enrollmentPlans()
+  const selected = selectedPlanYear.value == '' ? defaultPlanYear() : selectedPlanYear.value
+  for(let i=0;i<rows.length;i++){
+    const item = rows[i] as any
+    if(item.year != null && String(item.year) == selected) return item
+  }
+  const current = defaultPlan()
+  if(current != null && current.year != null && String(current.year) == selected) return current
+  if(selectedPlanYear.value != '') return null
+  return current
+}
+
+function majorYearVariants(): any[] {
+  const rows = allMajors.value
+  const result = [] as any[]
+  for(let i=0;i<rows.length;i++){
+    const item = rows[i] as any
+    if(isSameMajorOffering(item, major.value)) result.push(item)
+  }
+  return result
+}
+
+function isSameMajorOffering(item:any, current:any): boolean {
+  if(item == null || current == null) return false
+  if(item.majorDictionaryId != null && current.majorDictionaryId != null) {
+    return String(item.majorDictionaryId) == String(current.majorDictionaryId)
+      && String(item.schoolId) == String(current.schoolId)
+      && String(item.deptId) == String(current.deptId)
+      && String(item.studyType) == String(current.studyType)
+  }
+  return String(item.majorCode) == String(current.majorCode)
+    && String(item.schoolId) == String(current.schoolId)
+    && String(item.deptId) == String(current.deptId)
+    && String(item.studyType) == String(current.studyType)
+}
+
+function majorForYear(year:string): any {
+  const rows = majorYearVariants()
+  for(let i=0;i<rows.length;i++){
+    const item = rows[i] as any
+    if(item.year != null && String(item.year) == year) return item
+  }
+  return null
+}
+
+function directions(): any[] {
+  if(major.value == null || major.value.directions == null) return [] as any[]
+  return major.value.directions as any[]
+}
+
+function ensureSelectedDirection(){
+  const rows = directions()
+  if(rows.length == 0) return
+  if(selectedDirectionId.value == '') {
+    selectedDirectionId.value = String((rows[0] as any).id)
+    applyDirection(rows[0])
+  }
+}
+
+function isDirectionSelected(item:any): boolean {
+  if(item == null || item.id == null) return false
+  return selectedDirectionId.value == String(item.id)
+}
+
+function chooseDirection(item:any){
+  if(item == null || item.id == null) return
+  selectedDirectionId.value = String(item.id)
+  selectedPlanYear.value = ''
+  applyDirection(item)
+  loadExam()
+}
+
+function applyDirection(item:any){
+  if(item == null) return
+  major.value.directionCode = item.directionCode
+  major.value.researchDir = item.researchDir
+  major.value.examType = item.examType
+  major.value.politics = item.politics
+  major.value.foreignLang = item.foreignLang
+  major.value.majorSubject1 = item.majorSubject1
+  major.value.majorSubject2 = item.majorSubject2
+  major.value.referenceBooks = item.referenceBooks
+  major.value.remarks = item.remarks
+  major.value.directionEnrollmentNum = item.enrollmentNum
+}
+
+function isPlanYearSelected(value:string): boolean {
+  if(selectedPlanYear.value == '') return value == defaultPlanYear()
+  return selectedPlanYear.value == value
+}
+
+function choosePlanYear(value:string){
+  selectedPlanYear.value = value
+  const nextMajor = majorForYear(value)
+  if(nextMajor == null || nextMajor.id == null || String(nextMajor.id) == majorId) return
+  const key = selectedDirectionKey()
+  majorId = String(nextMajor.id)
+  major.value = nextMajor
+  selectedDirectionId.value = ''
+  const matched = matchingDirection(nextMajor.directions, key)
+  if(matched != null && matched.id != null) {
+    selectedDirectionId.value = String(matched.id)
+    applyDirection(matched)
+  } else {
+    ensureSelectedDirection()
+  }
+  loadExam()
+}
+
+function selectedDirectionKey(): any {
+  const rows = directions()
+  for(let i=0;i<rows.length;i++){
+    const item = rows[i] as any
+    if(item.id != null && String(item.id) == selectedDirectionId.value) {
+      return {
+        directionCode: item.directionCode == null ? '' : String(item.directionCode),
+        researchDir: item.researchDir == null ? '' : String(item.researchDir)
+      }
+    }
+  }
+  return {
+    directionCode: major.value.directionCode == null ? '' : String(major.value.directionCode),
+    researchDir: major.value.researchDir == null ? '' : String(major.value.researchDir)
+  }
+}
+
+function matchingDirection(values:any, key:any): any {
+  if(values == null) return null
+  const rows = values as any[]
+  if(key != null && key.researchDir != null && key.researchDir != '') {
+    for(let i=0;i<rows.length;i++){
+      const item = rows[i] as any
+      if(item.researchDir != null && String(item.researchDir) == String(key.researchDir)) return item
+    }
+  }
+  if(key != null && key.directionCode != null && key.directionCode != '') {
+    for(let i=0;i<rows.length;i++){
+      const item = rows[i] as any
+      if(item.directionCode != null && String(item.directionCode) == String(key.directionCode)) return item
+    }
+  }
+  if(rows.length > 0) return rows[0]
+  return null
+}
+
+function researchDirectionText(): string {
+  if(major.value.researchDir != null && major.value.researchDir != '') return major.value.researchDir
+  if(major.value.majorDirection != null && major.value.majorDirection != '' && major.value.majorDirection != major.value.majorName) return major.value.majorDirection
+  return '不区分研究方向'
+}
+
+function directionCodeText(): string {
+  if(major.value.directionCode != null && major.value.directionCode != '') return String(major.value.directionCode)
+  const examDirection:any = exam.value == null ? null : exam.value.direction
+  if(examDirection != null && examDirection.directionCode != null && examDirection.directionCode != '') return String(examDirection.directionCode)
+  return '00'
+}
+
+function planNote(): string {
+  const parts = [] as string[]
+  const plan = selectedPlan()
+  if(plan != null) {
+    let text = ''
+    if(plan.recommendExemptNum != null) text += '推免：' + String(plan.recommendExemptNum) + '人；'
+    if(plan.unifiedExamNum != null) text += '统考：' + String(plan.unifiedExamNum) + '人；'
+    if(plan.durationYears != null) text += '学制：' + String(plan.durationYears) + '年；'
+    if(plan.tuition != null) text += '学费：' + String(plan.tuition) + '元/年；'
+    if(text != '') parts.push(text)
+    if(plan.remarks != null && plan.remarks != '') parts.push(String(plan.remarks))
+  }
+  if(major.value.remarks != null && major.value.remarks != '') parts.push(String(major.value.remarks))
+  if(parts.length > 0) return parts.join('\n')
+  return '拟招生数可能会根据国家下达计划、实际接收推免生及生源情况等进行调整。本专业学习年限以院校招生目录为准。'
+}
+
+function firstChoice(): any {
+  if(exam.value == null || exam.value.firstChoice == null) return null
+  return exam.value.firstChoice
+}
+
+function retest(): any {
+  if(exam.value == null || exam.value.retest == null) return null
+  return exam.value.retest
+}
+
+function scoreLineText(): string {
+  const line = currentScoreLine()
+  if(line != null && line.totalScore != null && Number(line.totalScore) > 0) return String(line.totalScore)
+  return '--'
+}
+
+function currentScoreLine(): any {
+  if(exam.value == null || exam.value.scoreLine == null) return null
+  const line:any = exam.value.scoreLine
+  if(line.id == null && line.totalScore == null) return null
+  return line
+}
+
+function firstChoiceMinText(): string {
+  const first = firstChoice()
+  if(first == null || first.minScore == null || Number(first.minScore) == 0) return '--'
+  return String(first.minScore)
+}
+
+function firstChoiceAvgText(): string {
+  const first = firstChoice()
+  if(first == null || first.avgScore == null || Number(first.avgScore) == 0) return '--'
+  return String(first.avgScore)
+}
+
+function firstChoiceMaxText(): string {
+  const first = firstChoice()
+  if(first == null || first.maxScore == null || Number(first.maxScore) == 0) return '--'
+  return String(first.maxScore)
+}
+
+function firstChoiceRemarkText(): string {
+  const first = firstChoice()
+  if(first != null && first.remarks != null && first.remarks != '') return first.remarks
+  return '录取统计数据由后台维护，当前展示已同步的样本和分数信息。'
+}
+
+function retestPeopleText(): string {
+  const data = retest()
+  if(data == null) return '--'
+  if(data.peopleCount != null) return String(data.peopleCount)
+  if(data.retestPeopleCount != null) return String(data.retestPeopleCount)
+  return '--'
+}
+
+function retestMaxText(): string {
+  const data = retest()
+  if(data == null || data.maxScore == null || Number(data.maxScore) == 0) return '--'
+  return String(data.maxScore)
+}
+
+function retestMinText(): string {
+  const data = retest()
+  if(data == null || data.minScore == null || Number(data.minScore) == 0) return '--'
+  return String(data.minScore)
+}
+
+function retestRemarkText(): string {
+  const data = retest()
+  if(data != null && data.remarks != null && data.remarks != '') return data.remarks
+  return '复试分析包含复试人数、分数分布和名单样本，接口补齐后会自动展示更完整数据。'
+}
+
+function admissionCountText(): string {
+  if(exam.value != null && exam.value.admissionCount != null) return String(exam.value.admissionCount)
+  return enrollText()
+}
+
+function admissionRows(): any[] {
+  if(exam.value == null || exam.value.admissionSamples == null) return [] as any[]
+  return exam.value.admissionSamples as any[]
+}
+
+function admissionPreviewRows(): any[] {
+  return admissionRows().slice(0, 10)
+}
+
+function retestRows(): any[] {
+  if(exam.value == null || exam.value.retestSamples == null) return [] as any[]
+  return exam.value.retestSamples as any[]
+}
+
+function retestPreviewRows(): any[] {
+  return retestRows().slice(0, 10)
+}
+
+function openListPopup(type:string) {
+  listPopupType.value = type
+  listPopupVisible.value = true
+}
+
+function closeListPopup() {
+  listPopupVisible.value = false
+}
+
+function listPopupTitle(): string {
+  return listPopupType.value == 'retest' ? '复试名单' : '录取名单'
+}
+
+function popupRows(): any[] {
+  return listPopupType.value == 'retest' ? retestRows() : admissionRows()
+}
+
+function referenceText(): string {
+  if(major.value.referenceBooks != null && major.value.referenceBooks != '') return major.value.referenceBooks
+  return '该专业参考书目暂未维护，请以院校研究生招生网公布的最新专业目录和考试大纲为准。'
+}
+
+function openSchool(){ go('/pages/school/detail?id=' + schoolId) }
+function back(){ uni.navigateBack() }
+</script>
+
+<style>
+.page{background:#f4f4f5;min-height:100%;padding-bottom:36px;}
+.hero{background:linear-gradient(155deg,#fffdf8 0%,#fff8ef 52%,#fff 100%);padding:40px 14px 16px;}
+.nav{height:50px;display:flex;flex-direction:row;align-items:center;}
+.back{width:40px;height:40px;line-height:38px;color:#555;font-size:36px;}
+.school-pill{flex:1;height:48px;border-radius:24px;background:#fff;display:flex;flex-direction:row;align-items:center;padding:0 12px;box-shadow:0 8px 24px rgba(30,30,30,.04);}
+.school-logo{width:34px;height:34px;border-radius:50%;margin-right:10px;}
+.school-name{flex:1;color:#555;font-size:19px;font-weight:700;}
+.school-arrow{width:26px;text-align:right;color:#777;font-size:24px;}
+.major-title{display:block;color:#20242a;font-size:24px;font-weight:900;line-height:32px;margin-top:20px;}
+.major-meta{display:block;color:#6f747b;font-size:16px;margin-top:12px;}
+.info-row{display:flex;flex-direction:row;justify-content:space-between;margin-top:20px;}
+.info-card{height:86px;border-radius:12px;padding:15px 12px;box-sizing:border-box;}
+.college{width:49%;background:#edf8ff;}
+.score{width:24%;background:#f0fff2;}
+.enroll{width:24%;background:#fff6f1;}
+.info-value{display:block;color:#20242a;font-size:20px;font-weight:900;line-height:25px;}
+.info-label{display:block;color:#9a9fa7;font-size:13px;margin-top:8px;}
+.tabs{height:64px;background:#f4f4f5;white-space:nowrap;}
+.tab-row{display:flex;flex-direction:row;align-items:flex-end;height:64px;padding:0 14px;}
+.tab{height:50px;margin-right:28px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;flex-shrink:0;color:#666;}
+.tab-text{height:39px;line-height:39px;font-size:17px;font-weight:700;}
+.tab.active{color:#20242a;}
+.tab.active .tab-text{font-weight:900;}
+.tab-line{width:28px;height:4px;border-radius:4px;background:#ff6a1a;margin-left:15px;}
+.content{padding:0 14px 18px;}
+.direction-tabs{height:54px;white-space:nowrap;}
+.direction-tab-row{display:flex;flex-direction:row;align-items:center;height:54px;}
+.direction-chip{display:block;height:34px;line-height:34px;background:#fff;color:#666;border-radius:8px;padding:0 12px;margin-right:10px;font-size:14px;font-weight:700;flex-shrink:0;}
+.direction-chip.active{background:#fff0e8;color:#ff6a1a;}
+.year-row{height:50px;display:flex;flex-direction:row;align-items:center;}
+.year{width:92px;height:36px;line-height:36px;text-align:center;border-radius:8px;font-size:16px;font-weight:800;margin-right:12px;}
+.year.active{background:#fff0e8;color:#ff6a1a;}
+.year.muted{background:#fff;color:#777;}
+.plan-card,.metric-card,.sample-card,.plain-card{background:#fff;border-radius:12px;padding:18px 16px;margin-bottom:14px;}
+.direction{display:block;color:#20242a;font-size:21px;font-weight:900;line-height:29px;margin-bottom:20px;}
+.subject-block{display:flex;flex-direction:row;align-items:flex-start;margin-bottom:20px;}
+.subject-label{width:94px;color:#20242a;font-size:16px;font-weight:900;line-height:25px;}
+.subject-list{flex:1;}
+.subject{display:block;color:#3c4047;font-size:16px;line-height:26px;}
+.enroll-line{display:block;color:#20242a;font-size:17px;font-weight:900;margin-bottom:18px;}
+.strong{color:#20242a;font-size:19px;font-weight:900;}
+.note-box{background:#f5f5f6;border-radius:10px;padding:14px;}
+.note{color:#666;font-size:15px;line-height:25px;white-space:pre-wrap;}
+.section-title{display:block;color:#20242a;font-size:19px;font-weight:900;margin-bottom:14px;}
+.metric-grid{display:flex;flex-direction:row;justify-content:space-between;background:#fafafa;border-radius:10px;padding:16px 0;margin-bottom:14px;}
+.metric{width:33.333%;text-align:center;}
+.metric-value{display:block;color:#ff6a1a;font-size:22px;font-weight:900;}
+.metric-label{display:block;color:#8a929e;font-size:12px;margin-top:6px;}
+.analysis-text,.plain-text{display:block;color:#666;font-size:15px;line-height:25px;}
+.sample-row{display:flex;flex-direction:row;justify-content:space-between;align-items:center;border-top:1px solid #f0f1f2;padding:12px 0;color:#666;font-size:15px;}
+.sample-name{flex:1;color:#666;font-size:14px;line-height:22px;}
+.sample-score{color:#20242a;font-size:17px;font-weight:900;margin-left:12px;}
+.empty{display:block;color:#a0a6af;font-size:14px;text-align:center;padding:14px 0;}
+.view-all{display:block;color:#ff6a1a;font-size:15px;font-weight:800;text-align:center;border-top:1px solid #f0f1f2;padding-top:14px;margin-top:2px;}
+.bottom-tip{height:62px;display:flex;flex-direction:row;align-items:center;justify-content:center;color:#b4b8be;font-size:14px;}
+.line{width:92px;height:1px;background:#dadde2;margin:0 18px;}
+.popup-mask{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.42);display:flex;flex-direction:column;justify-content:flex-end;z-index:99;}
+.popup-panel{background:#fff;border-radius:18px 18px 0 0;padding:18px 16px 22px;max-height:72%;}
+.popup-header{height:42px;display:flex;flex-direction:row;align-items:center;border-bottom:1px solid #f0f1f2;}
+.popup-title{flex:1;color:#20242a;font-size:19px;font-weight:900;}
+.popup-close{width:42px;text-align:right;color:#555;font-size:28px;line-height:42px;}
+.popup-list{max-height:520px;}
+.popup-row{border-bottom:1px solid #f4f4f5;padding:14px 0;}
+.popup-top{display:flex;flex-direction:row;align-items:center;}
+.popup-main{flex:1;}
+.popup-name{display:block;color:#20242a;font-size:16px;font-weight:800;line-height:23px;}
+.popup-no{display:block;color:#8a929e;font-size:13px;line-height:20px;margin-top:2px;}
+.popup-score{color:#20242a;font-size:17px;font-weight:900;margin-left:12px;}
+.popup-fields{display:flex;flex-direction:row;flex-wrap:wrap;margin-top:10px;}
+.popup-field{width:50%;padding:4px 8px 4px 0;box-sizing:border-box;}
+.popup-field.wide{width:100%;}
+.field-label{display:block;color:#9a9fa7;font-size:12px;line-height:18px;}
+.field-value{display:block;color:#3c4047;font-size:14px;line-height:21px;margin-top:2px;}
+</style>

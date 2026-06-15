@@ -1,0 +1,229 @@
+const API_BASE = 'http://localhost:8080'
+
+export function assetUrl(value: any): string {
+  if (value == null) return ''
+  const url = String(value)
+  if (url == '') return ''
+  if (url.indexOf('http://') == 0 || url.indexOf('https://') == 0 || url.indexOf('data:') == 0 || url.indexOf('blob:') == 0) return url
+  if (url.indexOf('/') == 0) return API_BASE + url
+  return url
+}
+
+export function requestData(path: string, emptyValue: any, done: (value: any) => void) {
+  uni.request({
+    url: API_BASE + path,
+    method: 'GET',
+    success: (res) => {
+      const body = res.data as any
+      if (body != null && body.code == 0) {
+        done(body.data)
+      } else {
+        showApiError(body == null ? '接口返回异常' : String(body.message))
+        done(emptyValue)
+      }
+    },
+    fail: () => {
+      showApiError('后端服务暂不可用')
+      done(emptyValue)
+    }
+  })
+}
+
+export function postData(path: string, payload: any, emptyValue: any, done: (value: any) => void) {
+  uni.request({
+    url: API_BASE + path,
+    method: 'POST',
+    data: payload,
+    success: (res) => {
+      const body = res.data as any
+      if (body != null && body.code == 0) {
+        done(body.data)
+      } else {
+        showApiError(body == null ? '接口返回异常' : String(body.message))
+        done(emptyValue)
+      }
+    },
+    fail: () => {
+      showApiError('后端服务暂不可用')
+      done(emptyValue)
+    }
+  })
+}
+
+export function getHome(done: (value: any) => void) {
+  requestData('/api/home/config', emptyHome(), done)
+}
+
+export function getSchools(done: (value: any) => void) {
+  requestData('/api/schools?page=1&size=50', { records: [] as any[], total: 0 }, done)
+}
+
+export function getSchoolsByMajor(majorCode: string, done: (value: any) => void) {
+  requestPaged('/api/schools?majorCode=' + majorCode, { records: [] as any[], total: 0 }, done)
+}
+
+export function getProfile(schoolId: string, done: (value: any) => void) {
+  requestData('/api/schools/' + schoolId + '/profile', emptyProfile(), done)
+}
+
+export function getSchoolMajors(schoolId: string, done: (value: any) => void) {
+  requestData('/api/schools/' + schoolId + '/majors', [] as any[], done)
+}
+
+export function getSchoolSubjects(schoolId: string, done: (value: any) => void) {
+  requestData('/api/schools/' + schoolId + '/subjects', { academicRows: [] as any[], professionalRows: [] as any[] }, done)
+}
+
+export function getSchoolNotices(schoolId: string, done: (value: any) => void) {
+  requestData('/api/schools/' + schoolId + '/notices', [] as any[], done)
+}
+
+export function getSchoolNotice(schoolId: string, noticeId: string, done: (value: any) => void) {
+  requestData('/api/schools/' + schoolId + '/notices/' + noticeId, {}, done)
+}
+
+export function searchMajors(done: (value: any) => void) {
+  requestData('/api/majors/search?page=1&size=80', { records: [] as any[], total: 0 }, done)
+}
+
+export function searchMajorOfferings(majorCode: string, done: (value: any) => void) {
+  requestPaged('/api/majors/search?majorCode=' + majorCode, { records: [] as any[], total: 0 }, done)
+}
+
+export function getAdmissionScoreRankings(majorCode: string, done: (value: any) => void) {
+  requestData('/api/majors/admission-rankings?majorCode=' + majorCode, { majorCode: majorCode, majorName: '', rankedCount: 0, missingScoreCount: 0, records: [] as any[] }, done)
+}
+
+export function getExamInfo(majorId: string, done: (value: any) => void) {
+  requestData('/api/majors/' + majorId + '/exam-info', emptyExamInfo(), done)
+}
+
+export function getExamInfoByDirection(majorId: string, directionId: string, done: (value: any) => void) {
+  const suffix = directionId == '' ? '' : '?directionId=' + directionId
+  requestData('/api/majors/' + majorId + '/exam-info' + suffix, emptyExamInfo(), done)
+}
+
+export function getAdjustments(params: any, done: (value: any) => void) {
+  const query = buildQuery(params)
+  requestData('/api/adjustments' + query, { records: [] as any[], total: 0 }, done)
+}
+
+export function compareSchools(schoolIds: any[], done: (value: any) => void) {
+  postData('/api/compare/schools', { schoolIds: schoolIds }, { items: [] as any[] }, done)
+}
+
+export function createEvaluation(payload: any, done: (value: any) => void) {
+  postData('/api/evaluations', payload, { totalScore: 0, chancePercent: null, summary: '暂未获取到有效评估结果。', fallback: true, fallbackReason: '后端暂未返回评估结果' }, done)
+}
+
+export function askRag(question: string, done: (value: any) => void) {
+  postData('/api/rag/ask', { question: question }, { answer: '后端暂未返回回答。' }, done)
+}
+
+export function go(url: string) {
+  uni.navigateTo({ url })
+}
+
+function requestPaged(path: string, emptyValue: any, done: (value: any) => void) {
+  requestPagedPage(path, 1, [] as any[], 0, emptyValue, done)
+}
+
+function requestPagedPage(path: string, page: number, records: any[], total: number, emptyValue: any, done: (value: any) => void) {
+  const separator = path.indexOf('?') >= 0 ? '&' : '?'
+  uni.request({
+    url: API_BASE + path + separator + 'page=' + page + '&size=100',
+    method: 'GET',
+    success: (res) => {
+      const body = res.data as any
+      if (body != null && body.code == 0) {
+        const data = body.data as any
+        if (data != null && data.records != null) {
+          const rows = data.records as any[]
+          for (let i = 0; i < rows.length; i++) records.push(rows[i])
+          const totalCount = data.total == null ? records.length : Number(data.total)
+          if (records.length < totalCount && page < 10) {
+            requestPagedPage(path, page + 1, records, totalCount, emptyValue, done)
+          } else {
+            done({ records: records, total: totalCount })
+          }
+        } else {
+          done(data)
+        }
+      } else {
+        showApiError(body == null ? '接口返回异常' : String(body.message))
+        done(emptyValue)
+      }
+    },
+    fail: () => {
+      showApiError('后端服务暂不可用')
+      if (records.length > 0) {
+        done({ records: records, total: total })
+      } else {
+        done(emptyValue)
+      }
+    }
+  })
+}
+
+function showApiError(message: string) {
+  uni.showToast({ title: message, icon: 'none' })
+}
+
+function buildQuery(params: any): string {
+  if (params == null) return ''
+  const pairs = [] as string[]
+  appendQuery(pairs, 'page', params.page)
+  appendQuery(pairs, 'size', params.size)
+  appendQuery(pairs, 'keyword', params.keyword)
+  appendQuery(pairs, 'schoolId', params.schoolId)
+  appendQuery(pairs, 'majorCode', params.majorCode)
+  appendQuery(pairs, 'region', params.region)
+  appendQuery(pairs, 'studyType', params.studyType)
+  appendQuery(pairs, 'minScore', params.minScore)
+  return pairs.length == 0 ? '' : '?' + pairs.join('&')
+}
+
+function appendQuery(pairs: string[], key: string, value: any) {
+  if (value == null || String(value) == '') return
+  pairs.push(key + '=' + encodeURIComponent(String(value)))
+}
+
+function emptyHome(): any {
+  return {
+    banners: [] as any[],
+    actionCards: [] as any[],
+    schoolRankings: [] as any[],
+    majorRankings: [] as any[],
+    notices: [] as any[],
+    adjustments: [] as any[]
+  }
+}
+
+function emptyProfile(): any {
+  return {
+    schoolId: 0,
+    schoolCode: '',
+    schoolName: '',
+    region: '',
+    schoolType: '',
+    profile: { intro: '', logoUrl: '/static/logo.png' },
+    media: [] as any[],
+    rankings: [] as any[],
+    facts: [] as any[],
+    campusAddresses: [] as any[]
+  }
+}
+
+function emptyExamInfo(): any {
+  return {
+    firstChoice: {},
+    adjustment: {},
+    retest: {},
+    currentPlan: {},
+    enrollmentPlans: [] as any[],
+    admissionCount: 0,
+    retestCount: 0,
+    admissionSamples: [] as any[],
+    retestSamples: [] as any[]
+  }
+}

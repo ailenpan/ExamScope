@@ -1,0 +1,73 @@
+<template>
+  <scroll-view class="page" scroll-y="true">
+    <view class="top"><text class="back" @click="back">‹</text><text class="title">开设学科</text><text class="spacer"></text></view>
+    <view class="tabs">
+      <text v-for="tab in tabs" :key="tab" :class="active == tab ? 'tab active' : 'tab'" @click="active = tab">{{ tab }}</text>
+    </view>
+    <view class="card">
+      <view class="table-head"><text class="subject-name">学科</text><text class="subject-eval">评估</text><text class="subject-doc">博士点</text></view>
+      <view v-for="item in currentRows()" :key="item.name" class="subject-row">
+        <text class="subject-name">{{ item.name }} ›</text>
+        <text class="subject-eval">{{ item.evaluation }}</text>
+        <text class="subject-doc">{{ item.doctoral }}</text>
+      </view>
+      <text v-if="currentRows().length == 0" class="empty">暂无开设学科数据</text>
+    </view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+import { getSchoolSubjects } from '../../utils/api.uts'
+
+const tabs = ['学术型硕士','专业型硕士']
+const active = ref('学术型硕士')
+const academicRows = ref([] as any[])
+const professionalRows = ref([] as any[])
+let schoolId = '1'
+
+onLoad((query:any)=>{
+  if(query != null && query.id != null) schoolId = query.id
+  getSchoolSubjects(schoolId,(data:any)=>{
+    academicRows.value = normalizeRows(data.academicRows)
+    professionalRows.value = normalizeRows(data.professionalRows)
+  })
+})
+
+function currentRows(): any[] {
+  return active.value == '学术型硕士' ? academicRows.value : professionalRows.value
+}
+function normalizeRows(rows:any): any[] {
+  const result = [] as any[]
+  if(rows == null) return result
+  const list = rows as any[]
+  for(let i=0;i<list.length;i++){
+    const item = list[i] as any
+    result.push({ name: item.subjectName, evaluation: textOrDash(item.evaluation), doctoral: textOrDash(item.doctoralFlag) })
+  }
+  return result
+}
+function textOrDash(value:any): string {
+  if(value == null || value == '') return '-'
+  return String(value)
+}
+function back(){ uni.navigateBack() }
+</script>
+
+<style>
+.page{background:#f5f6f8;min-height:100%;padding:44px 14px 24px;box-sizing:border-box;}
+.top{display:flex;flex-direction:row;align-items:center;justify-content:space-between;height:42px;}
+.back{width:42px;color:#555;font-size:40px;line-height:42px;text-align:left;}
+.title{flex:1;text-align:center;color:#20242a;font-size:24px;font-weight:900;}
+.spacer{width:42px;}
+.tabs{display:flex;flex-direction:row;align-items:center;justify-content:space-around;height:92px;}
+.tab{width:50%;text-align:center;color:#666;font-size:21px;font-weight:700;padding-bottom:10px;}
+.tab.active{color:#20242a;font-weight:900;border-bottom:5px solid #ff6a1a;}
+.card{background:#fff;border-radius:12px;padding:18px 14px;margin-bottom:24px;}
+.table-head,.subject-row{display:flex;flex-direction:row;align-items:center;}
+.table-head{border-bottom:1px solid #f1f1f1;padding-bottom:10px;color:#c1c4ca;font-size:16px;}
+.subject-row{min-height:70px;color:#20242a;font-size:20px;}
+.subject-name{width:68%;}
+.subject-eval{width:16%;text-align:center;color:#666;}
+.subject-doc{width:16%;text-align:right;color:#666;}
+.empty{display:block;text-align:center;color:#a0a6af;font-size:16px;padding:28px 0 12px;}
+</style>

@@ -1,0 +1,153 @@
+<template>
+  <scroll-view class="page" scroll-y="true">
+    <view class="nav-title">考研视界</view>
+    <swiper class="hero-swiper" :indicator-dots="true" :autoplay="true" :circular="true" :interval="4000" :duration="450">
+      <swiper-item v-for="item in banners" :key="item.id">
+        <view class="hero-slide">
+          <image v-if="bannerImage(item) != ''" class="hero-img" :src="bannerImage(item)" mode="aspectFill"></image>
+          <view v-else class="hero-content">
+            <text class="hero-title">{{ bannerTitle(item) }}</text>
+            <text class="hero-sub">{{ bannerSubtitle(item) }}</text>
+          </view>
+        </view>
+      </swiper-item>
+    </swiper>
+
+    <view class="grid">
+      <view v-for="item in cards" :key="item.title" class="feature-card" :style="'background:' + item.themeColor" @click="open(item.linkTarget)">
+        <text class="feature-title">{{ item.title }}</text>
+        <text class="feature-sub">{{ item.subtitle }}</text>
+      </view>
+    </view>
+
+    <view class="quick-panel">
+      <view class="quick-item" @click="open('/pages/ranking/scores')"><text class="quick-icon">▥</text><text>分数排名</text></view>
+      <view class="quick-item" @click="open('/pages/report/index')"><text class="quick-icon">≡</text><text>择校报告</text></view>
+      <view class="quick-item" @click="open('/pages/favorites/index')"><text class="quick-icon">★</text><text>我的收藏</text></view>
+      <view class="quick-item" @click="open('/pages/compare/index')"><text class="quick-icon">⚑</text><text>收藏对比</text></view>
+    </view>
+
+    <view class="section">
+      <view class="section-head"><text>院校热榜</text><text class="more" @click="open('/pages/schools/list')">更多</text></view>
+      <view v-for="item in schoolRankings" :key="item.title" class="rank-row" @click="open('/pages/school/detail?id=' + item.targetId)">
+        <image class="rank-logo" :src="schoolLogo(item)" mode="aspectFit"></image>
+        <view class="rank-main"><text class="rank-title">{{ item.title }}</text><text class="rank-sub">{{ item.subtitle }}</text></view>
+        <text class="rank-badge">{{ item.metricLabel }} {{ item.metricValue }}</text>
+      </view>
+    </view>
+
+    <view class="section">
+      <view class="section-head"><text>专业热榜</text><text class="more" @click="open('/pages/majors/list')">更多</text></view>
+      <view v-for="item in majorRankings" :key="item.title" class="rank-row">
+        <view class="rank-logo major-mark"><text>专</text></view>
+        <view class="rank-main"><text class="rank-title">{{ item.title }}</text><text class="rank-sub">{{ item.subtitle }}</text></view>
+        <text class="rank-badge">{{ item.metricValue }}</text>
+      </view>
+    </view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+import { assetUrl, getHome, go } from '../../utils/api.uts'
+
+const banners = ref([defaultBanner()] as any[])
+const cards = ref([] as any[])
+const schoolRankings = ref([] as any[])
+const majorRankings = ref([] as any[])
+
+onLoad(() => {
+  getHome((data: any) => {
+    if (data.banners != null && data.banners.length > 0) {
+      banners.value = data.banners as any[]
+    } else {
+      banners.value = [defaultBanner()] as any[]
+    }
+    if (data.actionCards != null && data.actionCards.length > 0) cards.value = normalizeActionCards(data.actionCards as any[])
+    if (data.schoolRankings != null) schoolRankings.value = data.schoolRankings
+    if (data.majorRankings != null) majorRankings.value = data.majorRankings
+  })
+})
+
+function defaultBanner(): any {
+  return { id: 0, title: '考研视界', subtitle: '从院校概况到专业考情，一站式辅助择校', imageUrl: '' }
+}
+
+function bannerImage(item: any): string {
+  if (item == null || item.imageUrl == null || String(item.imageUrl) == '') return ''
+  const url = String(item.imageUrl)
+  if (url.indexOf('/static/') == 0) return url
+  return assetUrl(url)
+}
+
+function bannerTitle(item: any): string {
+  if (item != null && item.title != null && String(item.title) != '') return String(item.title)
+  return '考研视界'
+}
+
+function bannerSubtitle(item: any): string {
+  if (item != null && item.subtitle != null && String(item.subtitle) != '') return String(item.subtitle)
+  return '从院校概况到专业考情，一站式辅助择校'
+}
+
+function normalizeActionCards(items: any[]): any[] {
+  const rows = [] as any[]
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i] as any
+    const title = item.title == null ? '' : String(item.title)
+    const linkTarget = item.linkTarget == null ? '' : String(item.linkTarget)
+    if (title.indexOf('择校报告') >= 0 || linkTarget == '/pages/report/index') {
+      rows.push({
+        title: 'RAG咨询',
+        subtitle: '基于真实数据答疑',
+        themeColor: item.themeColor == null || String(item.themeColor) == '' ? '#E8F7FA' : item.themeColor,
+        linkTarget: '/pages/ai/chat'
+      })
+    } else {
+      rows.push(item)
+    }
+  }
+  return rows
+}
+
+function schoolLogo(item: any): string {
+  if (item != null && item.logoUrl != null && String(item.logoUrl) != '') {
+    const url = String(item.logoUrl)
+    if (url.indexOf('/static/') == 0) return url
+    return assetUrl(url)
+  }
+  return '/static/logo.png'
+}
+
+function open(url: string) {
+  go(url)
+}
+</script>
+
+<style>
+.page{background:#f5f7f8;min-height:100%;padding:44px 14px 24px;}
+.nav-title{text-align:center;font-size:20px;font-weight:700;color:#1f2933;margin-bottom:16px;}
+.hero-swiper{height:190px;border-radius:14px;overflow:hidden;background:#dff3f1;margin-bottom:12px;}
+.hero-slide{height:190px;position:relative;overflow:hidden;border-radius:14px;background:#dff3f1;}
+.hero-img{position:absolute;left:0;right:0;top:0;bottom:0;width:100%;height:190px;}
+.hero-content{position:absolute;left:0;right:0;top:0;bottom:0;padding:24px;background:linear-gradient(135deg,#e7fbff,#f7fff7);}
+.hero-title{display:block;font-size:28px;font-weight:800;color:#14213d;margin-top:26px;}
+.hero-sub{display:block;font-size:14px;color:#48606a;margin-top:10px;line-height:22px;}
+.grid{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:space-between;margin-bottom:14px;}
+.feature-card{width:48.5%;height:92px;border-radius:10px;padding:16px;box-sizing:border-box;margin-bottom:10px;}
+.feature-title{display:block;font-size:22px;font-weight:800;color:#151515;}
+.feature-sub{display:block;font-size:12px;color:#334155;margin-top:8px;}
+.quick-panel,.section{background:#fff;border-radius:12px;padding:18px 10px;margin-bottom:14px;}
+.quick-panel{display:flex;flex-direction:row;justify-content:space-around;align-items:center;}
+.quick-item{width:25%;display:flex;flex-direction:column;align-items:center;text-align:center;color:#30343b;font-size:13px;}
+.quick-icon{display:block;color:#2398bd;font-size:28px;margin-bottom:7px;}
+.section-head{display:flex;flex-direction:row;align-items:center;justify-content:space-between;font-size:18px;font-weight:700;margin:0 4px 12px;}
+.more{font-size:13px;color:#ff6a1a;}
+.rank-row{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;padding:12px 6px;border-top:1px solid #f0f1f2;box-sizing:border-box;}
+.rank-logo{width:42px;height:42px;border-radius:8px;background:#f7f8fa;margin-right:10px;flex-shrink:0;}
+.major-mark{display:flex;flex-direction:row;align-items:center;justify-content:center;background:#eef7ff;}
+.major-mark text{font-size:16px;font-weight:900;color:#2398bd;}
+.rank-main{flex:1;width:0;min-width:0;padding-right:8px;box-sizing:border-box;}
+.rank-title{display:block;font-size:16px;font-weight:700;color:#20242a;line-height:21px;}
+.rank-sub{display:block;font-size:12px;color:#8a929e;margin-top:4px;line-height:17px;}
+.rank-badge{min-width:58px;box-sizing:border-box;text-align:center;font-size:12px;color:#ff6a1a;background:#fff1e9;padding:5px 8px;border-radius:8px;font-weight:800;flex-shrink:0;margin-left:auto;}
+</style>

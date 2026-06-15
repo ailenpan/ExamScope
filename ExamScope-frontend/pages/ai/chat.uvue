@@ -1,0 +1,81 @@
+<template>
+  <view class="page">
+    <view class="top">
+      <text class="back" @click="back">‹</text>
+      <text class="title">RAG咨询</text>
+    </view>
+
+    <scroll-view class="chat" scroll-y="true">
+      <view v-for="(message, index) in messages" :key="index" :class="message.role == 'user' ? 'message user' : 'message assistant'">
+        <view class="bubble">
+          <text class="bubble-text">{{ message.content }}</text>
+        </view>
+      </view>
+      <view v-if="loading" class="message assistant">
+        <view class="bubble typing">
+          <text class="bubble-text">正在检索本地考情数据...</text>
+        </view>
+      </view>
+    </scroll-view>
+
+    <view class="composer">
+      <textarea class="input" v-model="question" :disabled="loading" placeholder="输入院校、专业、复试线或调剂问题"></textarea>
+      <button class="send" :disabled="loading" @click="send">{{ loading ? '...' : '发送' }}</button>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+import { askRag } from '../../utils/api.uts'
+
+const messages = ref([
+  {
+    role: 'assistant',
+    content: '可以问我某院校某专业的复试线、拟录取分数或调剂情况。我会优先基于系统收录的真实数据回答。'
+  }
+] as any[])
+const question = ref('')
+const loading = ref(false)
+
+function send() {
+  const text = question.value.trim()
+  if (text == '') {
+    uni.showToast({ title: '请输入咨询内容', icon: 'none' })
+    return
+  }
+  if (loading.value) return
+  messages.value.push({ role: 'user', content: text })
+  question.value = ''
+  loading.value = true
+  askRag(text, (data: any) => {
+    const answer = data.answer == null || String(data.answer) == ''
+      ? '暂未获取到有效回答，请换一个更具体的院校或专业问题。'
+      : String(data.answer)
+    messages.value.push({ role: 'assistant', content: answer })
+    loading.value = false
+  })
+}
+
+function back() {
+  uni.navigateBack()
+}
+</script>
+
+<style>
+.page{background:#f5f6f8;min-height:100%;padding:44px 14px 90px;box-sizing:border-box;}
+.top{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;margin-bottom:14px;}
+.back{display:block;font-size:40px;line-height:42px;color:#555;width:38px;text-align:left;}
+.title{font-size:22px;font-weight:900;color:#172033;}
+.chat{height:calc(100vh - 150px);}
+.message{display:flex;margin-bottom:12px;}
+.message.assistant{justify-content:flex-start;}
+.message.user{justify-content:flex-end;}
+.bubble{max-width:78%;border-radius:14px;padding:12px 14px;box-sizing:border-box;}
+.assistant .bubble{background:#fff;color:#26313f;border-top-left-radius:4px;}
+.user .bubble{background:#ff6a1a;color:#fff;border-top-right-radius:4px;}
+.typing{background:#e8f7fa;}
+.bubble-text{font-size:14px;line-height:23px;}
+.composer{position:fixed;left:14px;right:14px;bottom:18px;display:flex;flex-direction:row;align-items:flex-end;background:#fff;border-radius:14px;padding:10px;box-shadow:0 8px 24px rgba(20,33,61,0.10);box-sizing:border-box;}
+.input{flex:1;height:44px;max-height:88px;background:#f7f8fa;border-radius:10px;padding:10px 12px;box-sizing:border-box;color:#1f2933;font-size:14px;}
+.send{width:66px;height:44px;border-radius:10px;margin-left:8px;background:#19a7a8;color:#fff;font-weight:800;}
+</style>

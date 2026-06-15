@@ -1,0 +1,119 @@
+<template>
+  <scroll-view class="page" scroll-y="true">
+    <view class="topbar">
+      <view class="topbar-inner">
+        <text class="back" @click="back">‹</text>
+        <text class="top-title">院校公告</text>
+        <text class="top-space"></text>
+      </view>
+    </view>
+    <view class="notice-detail">
+      <text class="title">{{ notice.title }}</text>
+      <text class="publish-time">{{ formatDate(notice.publishTime) }}</text>
+      <text v-if="notice.summary != null && notice.summary != ''" class="summary">{{ notice.summary }}</text>
+      <rich-text class="content" :nodes="markdownHtml(notice.content)"></rich-text>
+    </view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+import { getSchoolNotice } from '../../utils/api.uts'
+
+const notice = ref({ title: '', summary: '', content: '' } as any)
+let schoolId = ''
+let noticeId = ''
+
+onLoad((query:any)=>{
+  if(query != null){
+    if(query.schoolId != null) schoolId = query.schoolId
+    if(query.id != null) noticeId = query.id
+  }
+  load()
+})
+
+function load(){
+  if(schoolId == '' || noticeId == '') return
+  getSchoolNotice(schoolId, noticeId, (data:any)=>{
+    notice.value = data
+  })
+}
+
+function formatDate(value:any): string {
+  if(value == null || value == '') return '未设置发布时间'
+  const text = String(value)
+  if(text.length >= 10) return text.substring(0, 10)
+  return text
+}
+
+function markdownHtml(value:any): string {
+  if(value == null || value == '') return '<p style="margin:0;color:#999;font-size:15px;line-height:26px;">暂无内容</p>'
+  const lines = String(value).split('\n')
+  let html = ''
+  let inList = false
+  for(let i=0;i<lines.length;i++){
+    const raw = lines[i]
+    const line = raw.trim()
+    if(line == ''){
+      if(inList){
+        html += '</ul>'
+        inList = false
+      }
+      continue
+    }
+    if(line.indexOf('- ') == 0 || line.indexOf('* ') == 0){
+      if(!inList){
+        html += '<ul style="margin:8px 0 12px 18px;padding:0;">'
+        inList = true
+      }
+      html += '<li style="margin:0 0 8px 0;color:#4f5965;font-size:16px;line-height:27px;">' + inlineMarkdown(line.substring(2)) + '</li>'
+    } else {
+      if(inList){
+        html += '</ul>'
+        inList = false
+      }
+      if(line.indexOf('### ') == 0){
+        html += '<h3 style="margin:14px 0 8px;color:#20242a;font-size:17px;line-height:26px;">' + inlineMarkdown(line.substring(4)) + '</h3>'
+      } else if(line.indexOf('## ') == 0){
+        html += '<h2 style="margin:16px 0 10px;color:#20242a;font-size:18px;line-height:28px;">' + inlineMarkdown(line.substring(3)) + '</h2>'
+      } else if(line.indexOf('# ') == 0){
+        html += '<h1 style="margin:16px 0 10px;color:#20242a;font-size:20px;line-height:30px;">' + inlineMarkdown(line.substring(2)) + '</h1>'
+      } else {
+        html += '<p style="margin:0 0 10px;color:#4f5965;font-size:16px;line-height:28px;">' + inlineMarkdown(line) + '</p>'
+      }
+    }
+  }
+  if(inList) html += '</ul>'
+  return html
+}
+
+function inlineMarkdown(value:string): string {
+  let html = escapeHtml(value)
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong style="font-weight:800;color:#20242a;">$1</strong>')
+  html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a style="color:#ff6a1a;text-decoration:none;" href="$2">$1</a>')
+  return html
+}
+
+function escapeHtml(value:string): string {
+  return value.replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function back(){ uni.navigateBack() }
+</script>
+
+<style>
+.page{background:#f5f6f8;min-height:100%;padding-bottom:28px;}
+.topbar{background:#fff;padding-top:44px;border-bottom:1px solid #f0f2f5;}
+.topbar-inner{height:52px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;padding:0 16px;}
+.back{width:42px;color:#333;font-size:36px;line-height:52px;}
+.top-title{flex:1;text-align:center;color:#20242a;font-size:18px;font-weight:900;}
+.top-space{width:42px;}
+.notice-detail{background:#fff;border-radius:12px;margin:12px 14px;padding:18px 16px;}
+.title{display:block;color:#20242a;font-size:22px;font-weight:900;line-height:31px;}
+.publish-time{display:block;color:#9aa1aa;font-size:13px;line-height:22px;margin-top:6px;}
+.summary{display:block;color:#8b929c;font-size:15px;line-height:24px;margin-top:8px;margin-bottom:16px;}
+.content{display:block;margin-top:14px;}
+</style>

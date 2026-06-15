@@ -1,0 +1,200 @@
+<template>
+  <scroll-view class="page" scroll-y="true">
+    <view class="top">
+      <text class="back" @click="back">‹</text>
+      <text class="title">择校报告</text>
+    </view>
+
+    <view v-if="reportVisible" class="report">
+      <view class="section-title-row">
+        <text class="section-title">择校报告</text>
+        <text class="section-meta">{{ reportTime }}</text>
+      </view>
+
+      <view class="report-hero">
+        <text class="chance">{{ chance }}%</text>
+        <text class="label">上岸概率评估</text>
+        <text class="target">{{ displayTarget }}</text>
+      </view>
+
+      <view class="report-grid">
+        <view class="mini-card">
+          <text class="mini-label">预估总分</text>
+          <text class="mini-value">{{ totalScore }}</text>
+        </view>
+        <view class="mini-card">
+          <text class="mini-label">风险等级</text>
+          <text class="mini-value">{{ riskLabel }}</text>
+        </view>
+      </view>
+
+      <view class="card">
+        <text class="block-title">匹配结果</text>
+        <text class="p">{{ matchedText }}</text>
+      </view>
+
+      <view class="card">
+        <text class="block-title">评估依据</text>
+        <view v-if="sources.length > 0" class="source-list">
+          <text v-for="(source, index) in sources" :key="index" class="source-item">{{ sourceText(source) }}</text>
+        </view>
+        <text v-else class="p">暂无可展示的数据来源。</text>
+      </view>
+
+      <view class="card">
+        <text class="block-title">风险提示</text>
+        <text class="p">{{ reportSummary }}</text>
+      </view>
+
+      <view class="card">
+        <text class="block-title">建议方案</text>
+        <view v-if="suggestions.length > 0">
+          <text v-for="(item, index) in suggestions" :key="index" class="suggestion">{{ index + 1 }}. {{ item }}</text>
+        </view>
+        <text v-else class="p">建议继续结合复试线、拟录取名单和招生计划综合判断。</text>
+        <button class="primary" @click="compare">去对比</button>
+      </view>
+    </view>
+
+    <view v-else class="empty-card">
+      <text class="empty-title">暂无择校报告</text>
+      <text class="empty-sub">先输入成绩和目标院校专业，生成后会在这里展示最近一次有效报告。</text>
+      <button class="primary" @click="createReport">生成择校报告</button>
+    </view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+import { go } from '../../utils/api.uts'
+
+const STORAGE_KEY = 'lastSchoolReport'
+
+const reportVisible = ref(false)
+const chance = ref(0)
+const totalScore = ref(0)
+const riskLabel = ref('待评估')
+const reportSummary = ref('')
+const reportTime = ref('')
+const displayTarget = ref('')
+const matchedText = ref('')
+const suggestions = ref([] as string[])
+const sources = ref([] as any[])
+
+onLoad(() => {
+  loadLastReport()
+})
+
+function loadLastReport() {
+  const cached = uni.getStorageSync(STORAGE_KEY) as any
+  if (cached != null && cached.target != null) {
+    applyReport(cached)
+  } else {
+    reportVisible.value = false
+  }
+}
+
+function applyReport(report: any) {
+  totalScore.value = report.totalScore == null ? 0 : Number(report.totalScore)
+  chance.value = report.chancePercent == null ? 0 : Number(report.chancePercent)
+  riskLabel.value = report.riskLabel == null ? riskFromChance(chance.value) : String(report.riskLabel)
+  reportSummary.value = report.summary == null ? '' : String(report.summary)
+  reportTime.value = report.createdAt == null ? '' : String(report.createdAt)
+  suggestions.value = report.suggestions == null ? [] as string[] : report.suggestions as string[]
+  sources.value = report.sources == null ? [] as any[] : report.sources as any[]
+  displayTarget.value = buildDisplayTarget(report)
+  matchedText.value = buildMatchedText(report)
+  reportVisible.value = true
+}
+
+function buildDisplayTarget(report: any): string {
+  const school = report.matchedSchool == null ? {} : report.matchedSchool
+  const majorRow = report.matchedMajor == null ? {} : report.matchedMajor
+  const schoolName = school.schoolName == null ? '' : String(school.schoolName)
+  const majorName = majorRow.majorName == null ? '' : String(majorRow.majorName)
+  const majorCode = majorRow.majorCode == null ? '' : String(majorRow.majorCode)
+  const text = (schoolName + ' ' + majorCode + ' ' + majorName).trim()
+  return text == '' ? String(report.target) : text
+}
+
+function buildMatchedText(report: any): string {
+  const school = report.matchedSchool == null ? {} : report.matchedSchool
+  const majorRow = report.matchedMajor == null ? {} : report.matchedMajor
+  const schoolName = school.schoolName == null ? '' : String(school.schoolName)
+  const majorName = majorRow.majorName == null ? '' : String(majorRow.majorName)
+  const majorCode = majorRow.majorCode == null ? '' : String(majorRow.majorCode)
+  if (schoolName == '' && majorName == '' && majorCode == '') return '暂无匹配详情'
+  return '已匹配：' + schoolName + ' ' + majorCode + ' ' + majorName
+}
+
+function sourceText(source: any): string {
+  const type = source.type == null ? '' : String(source.type)
+  if (type == 'major_score_line') return '复试线：' + countText(source.rows)
+  if (type == 'admission_list') return '拟录取名单：' + summaryText(source.summary)
+  if (type == 'retest_list') return '复试名单：' + summaryText(source.summary)
+  if (type == 'enrollment_plan') return '招生计划：' + countText(source.rows)
+  if (type == 'first_choice_stats') return '一志愿统计：已纳入'
+  if (type == 'retest_score_stats') return '复试统计：已纳入'
+  return source.title == null ? '数据来源' : String(source.title)
+}
+
+function countText(rows: any): string {
+  if (rows == null) return '已收录'
+  const list = rows as any[]
+  return '近 ' + list.length + ' 条'
+}
+
+function summaryText(summary: any): string {
+  if (summary == null) return '已收录'
+  const count = summary.count == null ? 0 : Number(summary.count)
+  const minScore = summary.minScore == null ? '暂无' : String(summary.minScore)
+  const maxScore = summary.maxScore == null ? '暂无' : String(summary.maxScore)
+  const avgScore = summary.avgScore == null ? '暂无' : String(summary.avgScore)
+  return count + ' 条，区间 ' + minScore + '-' + maxScore + '，均分 ' + avgScore
+}
+
+function riskFromChance(value: number): string {
+  if (value >= 80) return '较稳'
+  if (value >= 60) return '可冲'
+  return '风险较高'
+}
+
+function compare() {
+  go('/pages/compare/index')
+}
+
+function createReport() {
+  go('/pages/ai/index')
+}
+
+function back() {
+  uni.navigateBack()
+}
+</script>
+
+<style>
+.page{background:#f5f6f8;min-height:100%;padding:44px 14px 24px;}
+.top{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;margin-bottom:14px;}
+.back{display:block;font-size:40px;line-height:42px;color:#555;width:38px;text-align:left;}
+.title{font-size:22px;font-weight:900;color:#172033;}
+.section-title-row{display:flex;flex-direction:row;align-items:center;justify-content:space-between;margin:4px 2px 12px;}
+.section-title{font-size:20px;font-weight:900;color:#172033;}
+.section-meta{font-size:12px;color:#8a929e;}
+.report{margin-bottom:14px;}
+.report-hero{background:linear-gradient(135deg,#fff0e8,#e8fbf6);border-radius:18px;padding:28px;text-align:center;margin-bottom:14px;}
+.chance{display:block;font-size:54px;font-weight:900;color:#ff6a1a;}
+.label,.target{display:block;color:#606975;margin-top:8px;}
+.report-grid{display:flex;flex-direction:row;justify-content:space-between;margin-bottom:14px;}
+.mini-card{width:48.5%;background:#fff;border-radius:12px;padding:14px;box-sizing:border-box;}
+.mini-label{display:block;font-size:12px;color:#8a929e;}
+.mini-value{display:block;font-size:24px;font-weight:900;color:#172033;margin-top:6px;}
+.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;box-sizing:border-box;}
+.block-title{display:block;font-size:18px;font-weight:900;color:#18212f;}
+.p{display:block;color:#606975;line-height:25px;margin-top:10px;}
+.source-list{display:flex;flex-direction:column;margin-top:10px;}
+.source-item{display:block;background:#f7f8fa;border-radius:9px;padding:10px 12px;margin-bottom:8px;color:#4f5b68;font-size:14px;line-height:22px;}
+.suggestion{display:block;color:#606975;line-height:25px;margin-top:10px;}
+.primary{height:44px;border-radius:10px;margin-top:14px;font-weight:800;background:#ff6a1a;color:#fff;}
+.empty-card{background:#fff;border-radius:14px;padding:22px 18px;box-sizing:border-box;text-align:center;}
+.empty-title{display:block;font-size:18px;font-weight:900;color:#172033;}
+.empty-sub{display:block;font-size:14px;color:#8a929e;line-height:24px;margin-top:10px;}
+</style>

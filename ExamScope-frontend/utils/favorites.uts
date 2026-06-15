@@ -1,0 +1,55 @@
+const FAVORITE_SCHOOLS_KEY = 'favoriteSchools'
+
+export function getFavoriteSchools(): any[] {
+  const cached = uni.getStorageSync(FAVORITE_SCHOOLS_KEY) as any
+  if (cached == null) return [] as any[]
+  const rows = cached as any[]
+  if (rows.length == null) return [] as any[]
+  const next = [] as any[]
+  for (let i = 0; i < rows.length; i++) {
+    const item = rows[i] as any
+    if (favoriteId(item) != '') next.push(item)
+  }
+  return next
+}
+
+export function isFavoriteSchool(schoolId: string): boolean {
+  const rows = getFavoriteSchools()
+  const id = String(schoolId)
+  for (let i = 0; i < rows.length; i++) {
+    const item = rows[i] as any
+    if (favoriteId(item) == id) return true
+  }
+  return false
+}
+
+export function addFavoriteSchool(school: any) {
+  const rows = getFavoriteSchools()
+  const id = favoriteId(school)
+  if (id == '') return
+  const next = [] as any[]
+  next.push(school)
+  for (let i = 0; i < rows.length; i++) {
+    const item = rows[i] as any
+    if (favoriteId(item) != id) next.push(item)
+  }
+  uni.setStorageSync(FAVORITE_SCHOOLS_KEY, next)
+}
+
+export function removeFavoriteSchool(schoolId: string) {
+  const rows = getFavoriteSchools()
+  const id = String(schoolId)
+  const next = [] as any[]
+  for (let i = 0; i < rows.length; i++) {
+    const item = rows[i] as any
+    if (favoriteId(item) != id) next.push(item)
+  }
+  uni.setStorageSync(FAVORITE_SCHOOLS_KEY, next)
+}
+
+function favoriteId(item: any): string {
+  if (item == null) return ''
+  if (item.schoolId != null) return String(item.schoolId)
+  if (item.id != null) return String(item.id)
+  return ''
+}
